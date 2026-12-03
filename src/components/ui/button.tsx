@@ -6,8 +6,8 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "icon";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-gold text-black hover:bg-gold-strong font-semibold shadow-[0_0_0_1px_rgba(0,0,0,0.4)_inset]",
-  secondary: "border border-line-strong bg-surface-2 text-ink hover:border-gold/60 hover:text-gold-strong",
+  primary: "bg-accent text-black hover:bg-accent-strong font-semibold shadow-[0_0_0_1px_rgba(0,0,0,0.35)_inset]",
+  secondary: "border border-line-strong bg-surface-2 text-ink hover:border-accent/60 hover:text-accent-strong",
   ghost: "text-muted hover:bg-surface-2 hover:text-ink",
   danger: "border border-danger/50 bg-danger/10 text-danger hover:bg-danger/20",
 };

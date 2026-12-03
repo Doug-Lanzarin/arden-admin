@@ -12,7 +12,7 @@ type Res = { transactions: TransactionDTO[]; total: number; page: number; pageSi
 
 function TypeLabel({ type }: { type: "LOAN" | "RETURN" }) {
   return type === "LOAN" ? (
-    <span className="inline-flex items-center gap-1.5 text-gold-strong"><ArrowUpFromLine className="h-3.5 w-3.5" /> Empréstimo</span>
+    <span className="inline-flex items-center gap-1.5 text-loan"><ArrowUpFromLine className="h-3.5 w-3.5" /> Empréstimo</span>
   ) : (
     <span className="inline-flex items-center gap-1.5 text-ok"><ArrowDownToLine className="h-3.5 w-3.5" /> Devolução</span>
   );

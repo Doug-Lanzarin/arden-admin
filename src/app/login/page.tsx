@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Shield } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { request } from "@/lib/client";
@@ -30,8 +30,9 @@ export default function LoginPage() {
     <main className="flex min-h-dvh items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-6 rounded-xl border border-line-strong bg-surface p-8 shadow-2xl">
         <div className="text-center">
-          <Shield className="mx-auto h-10 w-10 text-gold" strokeWidth={1.5} />
-          <h1 className="mt-3 font-display text-2xl tracking-[0.2em] text-gold-strong">ARDEN</h1>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/arden-crest.jpg" alt="Brasão do clã Arden" width={208} height={208} className="mx-auto h-52 w-52 rounded-xl object-cover shadow-[0_0_60px_-10px_rgba(63,191,127,0.35)] ring-1 ring-line-strong" />
+          <h1 className="mt-4 font-display text-2xl tracking-[0.25em] text-accent-strong">ARDEN</h1>
           <p className="mt-1 text-xs uppercase tracking-widest text-muted">Painel do Clã</p>
         </div>
         <div className="space-y-2">

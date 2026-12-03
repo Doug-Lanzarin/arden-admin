@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutDashboard, Menu, Package, ScrollText, Settings, Shield, Users, X } from "lucide-react";
+import { LayoutDashboard, Menu, Package, ScrollText, Settings, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -30,7 +30,7 @@ export function Sidebar() {
             className={cn(
               "flex items-center gap-3 rounded-md border-l-2 px-3 py-2.5 text-sm transition-colors",
               active
-                ? "border-gold bg-gold/10 text-gold-strong"
+                ? "border-accent bg-accent/10 text-accent-strong"
                 : "border-transparent text-muted hover:bg-surface-2 hover:text-ink",
             )}
           >
@@ -43,9 +43,10 @@ export function Sidebar() {
 
   const brand = (
     <div className="flex items-center gap-3 px-6 py-6">
-      <Shield className="h-7 w-7 text-gold" strokeWidth={1.5} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/arden-crest.jpg" alt="" width={48} height={48} className="h-12 w-12 rounded-lg object-cover ring-1 ring-line-strong" />
       <div>
-        <div className="font-display text-lg leading-none tracking-[0.2em] text-gold-strong">ARDEN</div>
+        <div className="font-display text-lg leading-none tracking-[0.2em] text-accent-strong">ARDEN</div>
         <div className="mt-1 text-[10px] uppercase tracking-widest text-muted">Champions of Regnum</div>
       </div>
     </div>
@@ -62,8 +63,9 @@ export function Sidebar() {
       {/* Mobile / tablet */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
-          <Shield className="h-5 w-5 text-gold" strokeWidth={1.5} />
-          <span className="font-display tracking-[0.2em] text-gold-strong">ARDEN</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/arden-crest.jpg" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-cover ring-1 ring-line-strong" />
+          <span className="font-display tracking-[0.2em] text-accent-strong">ARDEN</span>
         </div>
         <button aria-label="Abrir menu" onClick={() => setOpen(true)} className="rounded-md p-2 text-muted hover:bg-surface-2">
           <Menu className="h-5 w-5" />

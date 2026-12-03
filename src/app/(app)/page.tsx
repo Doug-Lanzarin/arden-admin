@@ -18,7 +18,7 @@ type Dashboard = {
 function Stat({ icon, label, value, accent }: { icon: ReactNode; label: string; value: number; accent?: string }) {
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
-      <div className={`mb-3 ${accent ?? "text-gold"}`}>{icon}</div>
+      <div className={`mb-3 ${accent ?? "text-accent"}`}>{icon}</div>
       <div className="font-display text-3xl text-ink">{value}</div>
       <div className="mt-1 text-xs uppercase tracking-wider text-muted">{label}</div>
     </div>
@@ -38,7 +38,7 @@ export default function DashboardPage() {
             <Stat icon={<Swords className="h-5 w-5" />} label="Personagens" value={data.characters} />
             <Stat icon={<Package className="h-5 w-5" />} label="Itens no baú" value={data.items} />
             <Stat icon={<PackageCheck className="h-5 w-5" />} label="Disponíveis" value={data.available} accent="text-ok" />
-            <Stat icon={<PackageOpen className="h-5 w-5" />} label="Emprestados" value={data.loaned} accent="text-gold-strong" />
+            <Stat icon={<PackageOpen className="h-5 w-5" />} label="Emprestados" value={data.loaned} accent="text-loan" />
           </div>
 
           <section>
@@ -49,8 +49,8 @@ export default function DashboardPage() {
                 { href: "/bau", label: "Abrir o baú", icon: Package },
                 { href: "/historico", label: "Ver histórico", icon: ScrollText },
               ].map(({ href, label, icon: Icon }) => (
-                <Link key={href} href={href} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-4 text-sm transition-colors hover:border-gold/60 hover:text-gold-strong">
-                  <Icon className="h-5 w-5 text-gold" /> {label}
+                <Link key={href} href={href} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-4 text-sm transition-colors hover:border-accent/60 hover:text-accent-strong">
+                  <Icon className="h-5 w-5 text-accent" /> {label}
                 </Link>
               ))}
             </div>
@@ -67,7 +67,7 @@ export default function DashboardPage() {
                 <ul className="divide-y divide-line">
                   {data.recent.map((t) => (
                     <li key={t.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                      {t.type === "LOAN" ? <ArrowUpFromLine className="h-4 w-4 shrink-0 text-gold" /> : <ArrowDownToLine className="h-4 w-4 shrink-0 text-ok" />}
+                      {t.type === "LOAN" ? <ArrowUpFromLine className="h-4 w-4 shrink-0 text-loan" /> : <ArrowDownToLine className="h-4 w-4 shrink-0 text-ok" />}
                       <div className="min-w-0 flex-1">
                         <span className="font-medium">{t.itemName}</span>{" "}
                         <span className="text-muted">

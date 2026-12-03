@@ -16,8 +16,8 @@ export function StatusBadge({ status }: { status: "AVAILABLE" | "LOANED" }) {
       <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Disponível
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 rounded border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-medium text-gold-strong">
-      <span className="h-1.5 w-1.5 rounded-full bg-gold" /> Emprestado
+    <span className="inline-flex items-center gap-1.5 rounded border border-loan/40 bg-loan/10 px-2 py-0.5 text-xs font-medium text-loan">
+      <span className="h-1.5 w-1.5 rounded-full bg-loan" /> Emprestado
     </span>
   );
 }

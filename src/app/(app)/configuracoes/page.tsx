@@ -29,7 +29,7 @@ export default function SettingsPage() {
               O acesso é feito por uma chave única, gerada na instalação do sistema e guardada apenas como hash. Ela não pode ser exibida nem
               regenerada por esta interface.
             </p>
-            <p className="mt-3 flex items-center gap-2 text-sm"><Timer className="h-4 w-4 text-gold" /> A sessão expira após {data.sessionHours} hora(s).</p>
+            <p className="mt-3 flex items-center gap-2 text-sm"><Timer className="h-4 w-4 text-accent" /> A sessão expira após {data.sessionHours} hora(s).</p>
             <Button className="mt-4" onClick={logout} loading={busy}><LogOut className="h-4 w-4" /> Sair</Button>
           </section>
           <section className="rounded-lg border border-line bg-surface p-5">
@@ -37,7 +37,7 @@ export default function SettingsPage() {
             {data.imageStorage ? (
               <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-ok" /> Cloudinary configurado.</p>
             ) : (
-              <p className="flex items-start gap-2 text-sm text-muted"><ImageOff className="mt-0.5 h-4 w-4 shrink-0 text-gold" /> Cloudinary não configurado. Defina CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET no servidor para habilitar o upload de imagens.</p>
+              <p className="flex items-start gap-2 text-sm text-muted"><ImageOff className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> Cloudinary não configurado. Defina CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET no servidor para habilitar o upload de imagens.</p>
             )}
           </section>
         </div>

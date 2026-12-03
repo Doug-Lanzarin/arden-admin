@@ -26,7 +26,7 @@ function CharacterCells({ member, expanded, toggle }: { member: MemberDTO; expan
         </div>
       ))}
       {chars.length > COLLAPSED && (
-        <button onClick={toggle} className="mt-0.5 text-xs text-gold hover:text-gold-strong">
+        <button onClick={toggle} className="mt-0.5 text-xs text-accent hover:text-accent-strong">
           {expanded ? "Mostrar menos" : `+${chars.length - COLLAPSED} mais`}
         </button>
       )}
@@ -113,7 +113,7 @@ export default function MembersPage() {
                       <div className="mt-0.5 text-sm text-muted md:hidden">{formatPhone(m.phone)}</div>
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-sm md:table-cell">
-                      <a href={`https://wa.me/${m.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="hover:text-gold-strong">
+                      <a href={`https://wa.me/${m.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="hover:text-accent-strong">
                         {formatPhone(m.phone)}
                       </a>
                     </td>

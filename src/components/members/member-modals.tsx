@@ -207,7 +207,7 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
                       <span className="font-medium">{c.name}</span>
                       <SubclassBadge value={c.subclass} />
                       {c.heldItems && c.heldItems.length > 0 && (
-                        <span className="text-xs text-gold-strong">com: {c.heldItems.map((i) => i.name).join(", ")}</span>
+                        <span className="text-xs text-loan">com: {c.heldItems.map((i) => i.name).join(", ")}</span>
                       )}
                       <span className="ml-auto flex gap-1">
                         <Button size="icon" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setFormChar({ open: true, char: c })}>

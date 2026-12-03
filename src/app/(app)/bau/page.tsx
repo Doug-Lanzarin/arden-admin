@@ -30,7 +30,7 @@ function Holder({ item }: { item: ItemDTO }) {
   if (!item.currentCharacter) return null;
   return (
     <div className="text-xs text-muted">
-      <span className="text-gold-strong">{item.currentCharacter.name}</span> · {item.currentCharacter.member.name}
+      <span className="text-loan">{item.currentCharacter.name}</span> · {item.currentCharacter.member.name}
       {item.loanedAt && <div>desde {dateTime(item.loanedAt)}</div>}
     </div>
   );
@@ -106,7 +106,7 @@ export default function VaultPage() {
         <div className="flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Filtrar por status">
           {([["", "Todos"], ["AVAILABLE", "Disponíveis"], ["LOANED", "Emprestados"]] as const).map(([v, l]) => (
             <button key={v} onClick={() => setStatus(v)} aria-pressed={status === v}
-              className={cn("rounded px-3 py-1.5 text-xs transition-colors", status === v ? "bg-gold/15 text-gold-strong" : "text-muted hover:text-ink")}>
+              className={cn("rounded px-3 py-1.5 text-xs transition-colors", status === v ? "bg-accent/15 text-accent-strong" : "text-muted hover:text-ink")}>
               {l}
             </button>
           ))}
@@ -116,8 +116,8 @@ export default function VaultPage() {
           {cats.data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
         <div className="ml-auto flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
-          <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-gold/15 text-gold-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
-          <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-gold/15 text-gold-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
+          <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-accent/15 text-accent-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
+          <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-accent/15 text-accent-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
         </div>
       </div>
 

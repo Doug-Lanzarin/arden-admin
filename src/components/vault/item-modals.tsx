@@ -121,7 +121,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, categories, imageS
             </div>
           </div>
           <p className="text-xs text-muted">JPG, PNG, WEBP ou GIF, até 5 MB.</p>
-          {!imageStorage && <p className="text-xs text-gold">Upload indisponível: configure as variáveis CLOUDINARY_* no servidor.</p>}
+          {!imageStorage && <p className="text-xs text-accent">Upload indisponível: configure as variáveis CLOUDINARY_* no servidor.</p>}
           {errors.image && <p className="text-xs text-danger" role="alert">{errors.image}</p>}
         </div>
 

@@ -32,7 +32,7 @@ export function Modal({
         >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <Dialog.Title className="font-display text-lg tracking-wide text-gold-strong">{title}</Dialog.Title>
+              <Dialog.Title className="font-display text-lg tracking-wide text-accent-strong">{title}</Dialog.Title>
               {description ? (
                 <Dialog.Description className="mt-1 text-sm text-muted">{description}</Dialog.Description>
               ) : (
