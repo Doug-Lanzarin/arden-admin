@@ -9,7 +9,7 @@ import { ItemClassBadge, StatusBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { ItemFormModal, LoanModal, ReturnModal } from "@/components/vault/item-modals";
 import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
-import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
+import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
 import { cn, dateTime } from "@/lib/utils";
 
 type Status = "" | "AVAILABLE" | "LOANED";
@@ -121,15 +121,15 @@ export default function VaultPage() {
             </button>
           ))}
         </div>
-        <Select className="w-40" value={classGroup} onChange={(e) => { setClassGroup(e.target.value as ClassGroupValue | ""); setSubclass(""); }} aria-label="Filtrar por classe">
+        <Select className="w-40" value={classGroup} onChange={(e) => { const v = e.target.value as ClassGroupValue | ""; setClassGroup(v); if (subclass && SUBCLASS_PARENT[subclass] !== v) setSubclass(""); }} aria-label="Filtrar por classe">
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((c) => <option key={c} value={c}>{CLASS_LABEL[c]}</option>)}
         </Select>
-        <Select className="w-52" value={subclass} onChange={(e) => setSubclass(e.target.value as SubclassValue | "")} aria-label="Filtrar por subclasse">
+        <Select className="w-52" value={subclass} onChange={(e) => { const v = e.target.value as SubclassValue | ""; setSubclass(v); if (v) setClassGroup(SUBCLASS_PARENT[v]); }} aria-label="Filtrar por subclasse">
           <option value="">Todas as subclasses</option>
-          {(classGroup ? [classGroup] : CLASS_GROUPS).map((c) => (
+          {CLASS_GROUPS.map((c) => (
             <optgroup key={c} label={CLASS_LABEL[c]}>
-              {CLASS_SUBCLASSES[c].map((s) => <option key={s} value={s}>{SUBCLASS_LABEL[s]}</option>)}
+              {CLASS_SUBCLASSES[c].map((sc) => <option key={sc} value={sc}>{SUBCLASS_LABEL[sc]}</option>)}
             </optgroup>
           ))}
         </Select>

@@ -300,9 +300,15 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
     assert.deepEqual(await ids("subclass=BARBARO"), new Set([geral, barb]));
     assert.deepEqual(await ids("subclass=CACADOR"), new Set([arq]));
     assert.deepEqual(await ids("subclass=ATIRADOR"), new Set());
-    assert.deepEqual(await ids("classGroup=GUERREIRO"), new Set([geral, barb, cav]));
-    assert.deepEqual(await ids("classGroup=ARQUEIRO"), new Set([arq]));
+    // só a classe: apenas itens gerais da classe (item de Cavaleiro não serve para Bárbaro)
+    assert.deepEqual(await ids("classGroup=GUERREIRO"), new Set([geral]));
+    assert.deepEqual(await ids("classGroup=ARQUEIRO"), new Set());
     assert.deepEqual(await ids("classGroup=FEITICEIRO"), new Set());
+    // classe + subclasse andam juntas
+    assert.deepEqual(await ids("classGroup=GUERREIRO&subclass=CAVALEIRO"), new Set([geral, cav]));
+    assert.deepEqual(await ids("classGroup=GUERREIRO&subclass=BARBARO"), new Set([geral, barb]));
+    assert.deepEqual(await ids("classGroup=ARQUEIRO&subclass=CACADOR"), new Set([arq]));
+    assert.deepEqual(await ids("classGroup=GUERREIRO&subclass=CACADOR"), new Set(), "subclasse de outra classe não retorna nada");
     assert.equal((await ids("")).size, 4);
   });
   it("upload: valida tamanho, tipo e conteúdo", async () => {

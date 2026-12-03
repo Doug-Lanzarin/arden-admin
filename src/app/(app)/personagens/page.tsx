@@ -41,13 +41,13 @@ export default function CharactersPage() {
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
           <Input className="pl-9" placeholder="Buscar personagem…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar personagem" />
         </div>
-        <Select className="w-40" value={classGroup} onChange={(e) => { setClassGroup(e.target.value as ClassGroupValue | ""); setSubclass(""); }} aria-label="Filtrar por classe">
+        <Select className="w-40" value={classGroup} onChange={(e) => { const v = e.target.value as ClassGroupValue | ""; setClassGroup(v); if (subclass && SUBCLASS_PARENT[subclass] !== v) setSubclass(""); }} aria-label="Filtrar por classe">
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((c) => <option key={c} value={c}>{CLASS_LABEL[c]}</option>)}
         </Select>
-        <Select className="w-52" value={subclass} onChange={(e) => setSubclass(e.target.value as SubclassValue | "")} aria-label="Filtrar por subclasse">
+        <Select className="w-52" value={subclass} onChange={(e) => { const v = e.target.value as SubclassValue | ""; setSubclass(v); if (v) setClassGroup(SUBCLASS_PARENT[v]); }} aria-label="Filtrar por subclasse">
           <option value="">Todas as subclasses</option>
-          {(classGroup ? [classGroup] : CLASS_GROUPS).map((c) => (
+          {CLASS_GROUPS.map((c) => (
             <optgroup key={c} label={CLASS_LABEL[c]}>
               {CLASS_SUBCLASSES[c].map((s) => <option key={s} value={s}>{SUBCLASS_LABEL[s]}</option>)}
             </optgroup>

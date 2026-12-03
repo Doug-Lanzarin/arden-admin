@@ -28,14 +28,24 @@ export const GET = api(async (req) => {
   if (sp.get("levelMax") && Number.isInteger(levelMax)) level.lte = levelMax;
   if (level.gte !== undefined || level.lte !== undefined) where.level = level;
 
-  // Subclasse: itens daquela subclasse + itens da classe-mãe sem subclasse (valem para todas).
+  // Classe e subclasse sempre valem juntas:
+  //  - só classe      → itens da classe SEM subclasse (os específicos de outra subclasse não servem);
+  //  - subclasse      → itens daquela subclasse + itens gerais (sem subclasse) da classe-mãe;
+  //  - ambas          → a subclasse precisa pertencer à classe, senão nada é retornado.
   const subclass = sp.get("subclass");
   const classGroup = sp.get("classGroup");
-  if (subclass && (SUBCLASSES as readonly string[]).includes(subclass)) {
-    const sub = subclass as SubclassValue;
-    where.OR = [{ subclass: sub }, { classGroup: SUBCLASS_PARENT[sub], subclass: null }];
-  } else if (classGroup && (CLASS_GROUPS as readonly string[]).includes(classGroup)) {
-    where.classGroup = classGroup as ClassGroupValue;
+  const validSub = subclass && (SUBCLASSES as readonly string[]).includes(subclass) ? (subclass as SubclassValue) : null;
+  const validClass = classGroup && (CLASS_GROUPS as readonly string[]).includes(classGroup) ? (classGroup as ClassGroupValue) : null;
+  if (validSub) {
+    const parent = SUBCLASS_PARENT[validSub];
+    if (validClass && validClass !== parent) {
+      where.id = { in: [] };
+    } else {
+      where.OR = [{ subclass: validSub }, { classGroup: parent, subclass: null }];
+    }
+  } else if (validClass) {
+    where.classGroup = validClass;
+    where.subclass = null;
   }
 
   const items = await db.vaultItem.findMany({ where, orderBy: { name: "asc" }, include: itemInclude });
