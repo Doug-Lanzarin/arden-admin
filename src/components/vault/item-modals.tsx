@@ -174,7 +174,9 @@ export function LoanModal({ item, onClose, onDone }: { item: ItemDTO | null; onC
 
   const members = (data?.members ?? []).filter((m) => m.characters.length > 0);
   const withoutChars = (data?.members.length ?? 0) - members.length;
-  const characters = members.find((m) => m.id === memberId)?.characters ?? [];
+  const selected = members.find((m) => m.id === memberId);
+  const characters = selected?.characters ?? [];
+  const accounts = (selected?.accounts ?? []).filter((a) => characters.some((c) => c.accountId === a.id));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -206,7 +208,11 @@ export function LoanModal({ item, onClose, onDone }: { item: ItemDTO | null; onC
         <Field label="Personagem" hint={memberId ? undefined : "Escolha um membro primeiro"}>
           <Select value={characterId} onChange={(e) => setCharacterId(e.target.value)} disabled={!memberId}>
             <option value="">Selecione o personagem…</option>
-            {characters.map((c) => <option key={c.id} value={c.id}>{c.name} — {SUBCLASS_LABEL[c.subclass]}</option>)}
+            {accounts.map((acc) => (
+              <optgroup key={acc.id} label={`Conta ${acc.number}`}>
+                {characters.filter((c) => c.accountId === acc.id).map((c) => <option key={c.id} value={c.id}>{c.name} — {SUBCLASS_LABEL[c.subclass]}</option>)}
+              </optgroup>
+            ))}
           </Select>
         </Field>
         {withoutChars > 0 && <p className="text-xs text-muted">{withoutChars} membro(s) sem personagens não aparecem na lista.</p>}

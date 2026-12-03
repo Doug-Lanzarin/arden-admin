@@ -40,6 +40,7 @@ tests/api.test.ts    testes de integração da API
 - Empréstimo e devolução são **transações** com atualização condicional; 6 empréstimos simultâneos do mesmo item resultam em exatamente 1 sucesso (testado).
 - *Check constraint* no banco: item `LOANED` ⇔ tem personagem e data; `AVAILABLE` ⇔ não tem.
 - O histórico é **imutável**: FKs com `ON DELETE RESTRICT`. Não é possível excluir membro, personagem ou item que tenha movimentações, nem membro/personagem com item emprestado. A mensagem explica o motivo.
+- Cada membro tem uma ou mais **contas** de jogo (Conta 1, Conta 2…) e cada personagem pertence a uma conta. Todo membro nasce com a Conta 1; só é possível excluir uma conta vazia, e nunca a única do membro. O dashboard mostra o total de contas.
 - Cada item tem **classe** (obrigatória: Guerreiro, Arqueiro ou Feiticeiro) e **subclasse** opcional. Item sem subclasse vale para toda a classe e aparece no filtro de qualquer subclasse dela; o banco garante que a subclasse pertence à classe.
 - Telefone é normalizado para o formato internacional (`+5511999998888`) e exibido formatado.
 

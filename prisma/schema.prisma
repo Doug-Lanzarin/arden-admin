@@ -34,49 +34,65 @@ enum TransactionType {
 }
 
 model Member {
-  id           String        @id @default(cuid())
+  id           String             @id @default(cuid())
   name         String
   phone        String
   notes        String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  accounts     Account[]
   characters   Character[]
   transactions VaultTransaction[]
 }
 
+// Conta de jogo do membro (Conta 1, Conta 2, …). Cada personagem pertence a uma conta.
+model Account {
+  id         String      @id @default(cuid())
+  memberId   String
+  number     Int
+  createdAt  DateTime    @default(now())
+  member     Member      @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  characters Character[]
+
+  @@unique([memberId, number])
+}
+
 model Character {
-  id           String        @id @default(cuid())
+  id           String             @id @default(cuid())
   memberId     String
+  accountId    String
   name         String
   subclass     Subclass
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  member       Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  member       Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  account      Account            @relation(fields: [accountId], references: [id], onDelete: Restrict)
   heldItems    VaultItem[]
   transactions VaultTransaction[]
 
   @@unique([memberId, name])
   @@index([memberId])
+  @@index([accountId])
 }
 
 model VaultItem {
-  id               String        @id @default(cuid())
-  name             String
-  imageUrl         String?
-  imagePublicId    String?
-  category         String?
+  id                 String             @id @default(cuid())
+  name               String
+  imageUrl           String?
+  imagePublicId      String?
+  category           String?
   // Classe do item (obrigatória no cadastro; nula só em itens antigos). Subclasse nula = serve para toda a classe.
-  classGroup       ClassGroup?
-  subclass         Subclass?
-  description      String?
-  status           ItemStatus    @default(AVAILABLE)
+  classGroup         ClassGroup?
+  subclass           Subclass?
+  description        String?
+  status             ItemStatus         @default(AVAILABLE)
   // Estado atual do empréstimo (nulo quando disponível)
   currentCharacterId String?
-  loanedAt         DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  currentCharacter Character?    @relation(fields: [currentCharacterId], references: [id], onDelete: Restrict)
-  transactions     VaultTransaction[]
+  loanedAt           DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  currentCharacter   Character?         @relation(fields: [currentCharacterId], references: [id], onDelete: Restrict)
+  transactions       VaultTransaction[]
 
   @@index([status])
   @@index([category])

@@ -3,14 +3,19 @@ import { api, conflict, notFound, readJson } from "@/lib/errors";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { characterSchema } from "@/lib/validation";
+import { resolveAccountId } from "@/lib/accounts";
 
 type P = { id: string };
 
 export const PATCH = api<P>(async (req, ctx) => {
   await requireAuth(req);
   const { id } = await ctx.params;
-  const data = characterSchema.parse(await readJson(req));
-  const character = await db.character.update({ where: { id }, data });
+  const { accountId, ...data } = characterSchema.parse(await readJson(req));
+  const current = await db.character.findUnique({ where: { id }, select: { memberId: true } });
+  if (!current) throw notFound("Personagem");
+  const character = await db.$transaction(async (tx) =>
+    tx.character.update({ where: { id }, data: { ...data, ...(accountId ? { accountId: await resolveAccountId(tx, current.memberId, accountId) } : {}) } }),
+  );
   return NextResponse.json({ character });
 });
 

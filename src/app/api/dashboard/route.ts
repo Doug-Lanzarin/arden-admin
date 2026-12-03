@@ -5,8 +5,9 @@ import { db } from "@/lib/db";
 
 export const GET = api(async (req) => {
   await requireAuth(req);
-  const [members, characters, items, loaned, recent] = await Promise.all([
+  const [members, accounts, characters, items, loaned, recent] = await Promise.all([
     db.member.count(),
+    db.account.count(),
     db.character.count(),
     db.vaultItem.count(),
     db.vaultItem.count({ where: { status: "LOANED" } }),
@@ -18,6 +19,7 @@ export const GET = api(async (req) => {
   ]);
   return NextResponse.json({
     members,
+    accounts,
     characters,
     items,
     available: items - loaned,

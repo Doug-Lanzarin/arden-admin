@@ -75,8 +75,9 @@ export function useDebounced<T>(value: T, ms = 300): T {
 
 // Tipos compartilhados com a API
 export type Subclass = "ATIRADOR" | "CACADOR" | "WARLOCK" | "CONJURADOR" | "BARBARO" | "CAVALEIRO";
-export type CharacterDTO = { id: string; memberId: string; name: string; subclass: Subclass; heldItems?: { id: string; name: string }[] };
-export type MemberDTO = { id: string; name: string; phone: string; notes: string | null; createdAt: string; characters: CharacterDTO[] };
+export type AccountDTO = { id: string; memberId: string; number: number };
+export type CharacterDTO = { id: string; memberId: string; accountId: string; name: string; subclass: Subclass; heldItems?: { id: string; name: string }[] };
+export type MemberDTO = { id: string; name: string; phone: string; notes: string | null; createdAt: string; accounts: AccountDTO[]; characters: CharacterDTO[] };
 export type ItemDTO = {
   id: string;
   name: string;
@@ -87,7 +88,7 @@ export type ItemDTO = {
   subclass: Subclass | null;
   status: "AVAILABLE" | "LOANED";
   loanedAt: string | null;
-  currentCharacter: { id: string; name: string; subclass: Subclass; member: { id: string; name: string } } | null;
+  currentCharacter: { id: string; name: string; subclass: Subclass; account: { number: number }; member: { id: string; name: string } } | null;
 };
 export type TransactionDTO = {
   id: string;

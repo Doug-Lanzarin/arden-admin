@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, Package, PackageCheck, PackageOpen, ScrollText, Swords, Users } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Gamepad2, Package, PackageCheck, PackageOpen, ScrollText, Swords, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader, ErrorState, Loading, Empty } from "@/components/ui/states";
 import { useApi } from "@/lib/client";
@@ -8,6 +8,7 @@ import { dateTime } from "@/lib/utils";
 
 type Dashboard = {
   members: number;
+  accounts: number;
   characters: number;
   items: number;
   available: number;
@@ -33,8 +34,9 @@ export default function DashboardPage() {
       <PageHeader title="Dashboard" subtitle="Visão geral do clã" />
       {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : data && (
         <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Stat icon={<Users className="h-5 w-5" />} label="Membros" value={data.members} />
+            <Stat icon={<Gamepad2 className="h-5 w-5" />} label="Contas" value={data.accounts} />
             <Stat icon={<Swords className="h-5 w-5" />} label="Personagens" value={data.characters} />
             <Stat icon={<Package className="h-5 w-5" />} label="Itens no baú" value={data.items} />
             <Stat icon={<PackageCheck className="h-5 w-5" />} label="Disponíveis" value={data.available} accent="text-ok" />

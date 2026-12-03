@@ -8,30 +8,20 @@ import { ConfirmModal } from "@/components/ui/modal";
 import { SubclassBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { MemberDetailModal, MemberFormModal } from "@/components/members/member-modals";
-import { request, useApi, useDebounced, type MemberDTO } from "@/lib/client";
+import { request, useApi, useDebounced, type CharacterDTO, type MemberDTO } from "@/lib/client";
 import { formatPhone } from "@/lib/utils";
 
 const COLLAPSED = 3;
 
-function CharacterCells({ member, expanded, toggle }: { member: MemberDTO; expanded: boolean; toggle: () => void }) {
-  const chars = member.characters;
-  if (chars.length === 0) return <span className="text-sm text-muted">—</span>;
-  const shown = expanded ? chars : chars.slice(0, COLLAPSED);
-  return (
-    <div>
-      {shown.map((c) => (
-        <div key={c.id} className="flex h-7 items-center gap-2 text-sm">
-          <span className="truncate">{c.name}</span>
-          <span className="md:hidden"><SubclassBadge value={c.subclass} /></span>
-        </div>
-      ))}
-      {chars.length > COLLAPSED && (
-        <button onClick={toggle} className="mt-0.5 text-xs text-accent hover:text-accent-strong">
-          {expanded ? "Mostrar menos" : `+${chars.length - COLLAPSED} mais`}
-        </button>
-      )}
-    </div>
-  );
+type Row = { key: string; account: number; showAccount: boolean; char: CharacterDTO | null };
+
+/** Uma linha por personagem, agrupadas por conta (conta vazia aparece com uma linha "sem personagens"). */
+function buildRows(m: MemberDTO): Row[] {
+  return m.accounts.flatMap((acc): Row[] => {
+    const chars = m.characters.filter((c) => c.accountId === acc.id);
+    if (chars.length === 0) return [{ key: acc.id, account: acc.number, showAccount: true, char: null }];
+    return chars.map((c, i) => ({ key: c.id, account: acc.number, showAccount: i === 0, char: c }));
+  });
 }
 
 export default function MembersPage() {
@@ -97,7 +87,8 @@ export default function MembersPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Nome original</th>
                 <th className="px-4 py-3 font-medium">Telefone</th>
-                <th className="px-4 py-3 font-medium">Personagens</th>
+                <th className="px-4 py-3 font-medium">Conta</th>
+                <th className="px-4 py-3 font-medium">Personagem</th>
                 <th className="px-4 py-3 font-medium">Subclasse</th>
                 <th className="px-4 py-3 text-right font-medium">Ações</th>
               </tr>
@@ -105,25 +96,46 @@ export default function MembersPage() {
             <tbody className="divide-y divide-line">
               {members.map((m) => {
                 const ex = expanded.has(m.id);
-                const subs = ex ? m.characters : m.characters.slice(0, COLLAPSED);
+                const rows = buildRows(m);
+                const shown = ex ? rows : rows.slice(0, COLLAPSED);
+                const hidden = rows.length - shown.length;
+                const more = rows.length > COLLAPSED && (
+                  <button onClick={() => toggle(m.id)} className="mt-0.5 text-xs text-accent hover:text-accent-strong">
+                    {ex ? "Mostrar menos" : `+${hidden} mais`}
+                  </button>
+                );
                 return (
                   <tr key={m.id} className="block px-4 py-3 align-top hover:bg-surface-2/50 md:table-row md:px-0 md:py-0">
                     <td className="block py-1 md:table-cell md:px-4 md:py-3">
                       <div className="font-medium">{m.name}</div>
                       <div className="mt-0.5 text-sm text-muted md:hidden">{formatPhone(m.phone)}</div>
+                      <div className="text-xs text-muted">{m.accounts.length} {m.accounts.length === 1 ? "conta" : "contas"}</div>
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-sm md:table-cell">
                       <a href={`https://wa.me/${m.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="hover:text-accent-strong">
                         {formatPhone(m.phone)}
                       </a>
                     </td>
-                    <td className="block py-1 md:table-cell md:px-4 md:py-3">
-                      <CharacterCells member={m} expanded={ex} toggle={() => toggle(m.id)} />
+                    {/* Desktop: três colunas alinhadas linha a linha */}
+                    <td className="hidden px-4 py-3 md:table-cell">
+                      {shown.map((r) => <div key={r.key} className="flex h-7 items-center text-sm text-accent-strong">{r.showAccount ? `Conta ${r.account}` : ""}</div>)}
                     </td>
                     <td className="hidden px-4 py-3 md:table-cell">
-                      {subs.length === 0 ? <span className="text-sm text-muted">—</span> : subs.map((c) => (
-                        <div key={c.id} className="flex h-7 items-center"><SubclassBadge value={c.subclass} /></div>
+                      {shown.map((r) => <div key={r.key} className="flex h-7 items-center text-sm">{r.char ? r.char.name : <span className="text-muted">sem personagens</span>}</div>)}
+                      {more}
+                    </td>
+                    <td className="hidden px-4 py-3 md:table-cell">
+                      {shown.map((r) => <div key={r.key} className="flex h-7 items-center">{r.char ? <SubclassBadge value={r.char.subclass} /> : <span className="text-muted">—</span>}</div>)}
+                    </td>
+                    {/* Celular: tudo numa lista só */}
+                    <td className="block py-1 md:hidden">
+                      {shown.map((r) => (
+                        <div key={r.key} className="flex min-h-7 items-center gap-2 text-sm">
+                          <span className="w-16 shrink-0 text-accent-strong">{r.showAccount ? `Conta ${r.account}` : ""}</span>
+                          {r.char ? <><span className="truncate">{r.char.name}</span><SubclassBadge value={r.char.subclass} /></> : <span className="text-muted">sem personagens</span>}
+                        </div>
                       ))}
+                      {more}
                     </td>
                     <td className="block py-1 md:table-cell md:px-4 md:py-3">
                       <div className="flex justify-start gap-1 md:justify-end">

@@ -31,7 +31,7 @@ function Holder({ item }: { item: ItemDTO }) {
   if (!item.currentCharacter) return null;
   return (
     <div className="text-xs text-muted">
-      <span className="text-loan">{item.currentCharacter.name}</span> · {item.currentCharacter.member.name}
+      <span className="text-loan">{item.currentCharacter.name}</span> · {item.currentCharacter.member.name} (Conta {item.currentCharacter.account.number})
       {item.loanedAt && <div>desde {dateTime(item.loanedAt)}</div>}
     </div>
   );

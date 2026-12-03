@@ -138,6 +138,53 @@ describe("membros e personagens", () => {
   });
 });
 
+describe("contas do membro", () => {
+  let m: any;
+  it("membro nasce com a Conta 1 e personagem sem conta informada vai para ela", async () => {
+    m = (await call("POST", "/api/members", { name: "T-Multi", phone: "+5511977776666" })).json.member;
+    assert.deepEqual(m.accounts.map((a: any) => a.number), [1]);
+    const c = (await call("POST", `/api/members/${m.id}/characters`, { name: "T-Multi-A", subclass: "WARLOCK" })).json.character;
+    assert.equal(c.accountId, m.accounts[0].id);
+  });
+  it("cria Conta 2 e 3, e reaproveita o menor número livre", async () => {
+    const a2 = (await call("POST", `/api/members/${m.id}/accounts`)).json.account;
+    const a3 = (await call("POST", `/api/members/${m.id}/accounts`)).json.account;
+    assert.deepEqual([a2.number, a3.number], [2, 3]);
+    assert.equal((await call("DELETE", `/api/accounts/${a2.id}`)).status, 200);
+    const a2b = (await call("POST", `/api/members/${m.id}/accounts`)).json.account;
+    assert.equal(a2b.number, 2);
+    m.a2 = a2b.id; m.a3 = a3.id;
+  });
+  it("personagem na conta escolhida; conta de outro membro é recusada", async () => {
+    const c = await call("POST", `/api/members/${m.id}/characters`, { name: "T-Multi-B", subclass: "ATIRADOR", accountId: m.a2 });
+    assert.equal(c.status, 201);
+    assert.equal(c.json.character.accountId, m.a2);
+    const other = (await call("POST", "/api/members", { name: "T-Outro", phone: "+5511966665555" })).json.member;
+    const bad = await call("POST", `/api/members/${other.id}/characters`, { name: "T-X", subclass: "BARBARO", accountId: m.a2 });
+    assert.equal(bad.status, 400);
+    // mover personagem entre contas
+    const moved = await call("PATCH", `/api/characters/${c.json.character.id}`, { name: "T-Multi-B", subclass: "ATIRADOR", accountId: m.a3 });
+    assert.equal(moved.json.character.accountId, m.a3);
+    assert.equal((await call("PATCH", `/api/characters/${c.json.character.id}`, { name: "T-Multi-B", subclass: "ATIRADOR", accountId: other.accounts[0].id })).status, 400);
+    m.charB = c.json.character.id;
+  });
+  it("não exclui conta com personagens nem a única conta do membro", async () => {
+    assert.equal((await call("DELETE", `/api/accounts/${m.a3}`)).status, 409);
+    const solo = (await call("POST", "/api/members", { name: "T-Solo", phone: "+5511955554444" })).json.member;
+    assert.equal((await call("DELETE", `/api/accounts/${solo.accounts[0].id}`)).status, 409);
+  });
+  it("lista e dashboard refletem as contas; excluir membro remove as contas", async () => {
+    const list = (await call("GET", "/api/members?q=T-Multi")).json.members[0];
+    assert.deepEqual(list.accounts.map((a: any) => a.number), [1, 2, 3]);
+    const d = (await call("GET", "/api/dashboard")).json;
+    const all = (await call("GET", "/api/members")).json.members;
+    assert.equal(d.accounts, all.reduce((n: number, x: any) => n + x.accounts.length, 0));
+    const tmp = (await call("POST", "/api/members", { name: "T-Tmp2", phone: "+5511944443333" })).json.member;
+    await call("POST", `/api/members/${tmp.id}/accounts`);
+    assert.equal((await call("DELETE", `/api/members/${tmp.id}`)).status, 200);
+  });
+});
+
 describe("baú: itens, empréstimo, devolução, histórico", () => {
   let memberId = "", charId = "", otherCharId = "", itemId = "";
   before(async () => {
