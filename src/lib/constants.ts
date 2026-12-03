@@ -29,3 +29,6 @@ export const SUBCLASS_COLOR: Record<SubclassValue, string> = {
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 export const SESSION_COOKIE = "arden_session";
+
+/** Tipos de item selecionáveis no cadastro. Categorias antigas (texto livre) continuam válidas. */
+export const ITEM_CATEGORIES = ["Arma", "Armadura"] as const;

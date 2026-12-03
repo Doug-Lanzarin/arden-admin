@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { ItemFormModal, LoanModal, ReturnModal } from "@/components/vault/item-modals";
 import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
+import { ITEM_CATEGORIES } from "@/lib/constants";
 import { cn, dateTime } from "@/lib/utils";
 
 type Status = "" | "AVAILABLE" | "LOANED";
@@ -49,6 +50,7 @@ export default function VaultPage() {
   if (category) params.set("category", category);
   const { data, error, loading, reload } = useApi<{ items: ItemDTO[] }>(`/api/vault/items?${params}`);
   const cats = useApi<{ categories: string[] }>("/api/vault/categories");
+  const categoryOptions = Array.from(new Set<string>([...ITEM_CATEGORIES, ...(cats.data?.categories ?? [])]));
   const settings = useApi<{ imageStorage: boolean }>("/api/settings");
 
   const [form, setForm] = useState<{ open: boolean; item: ItemDTO | null }>({ open: false, item: null });
@@ -111,9 +113,9 @@ export default function VaultPage() {
             </button>
           ))}
         </div>
-        <Select className="w-44" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por categoria">
-          <option value="">Todas as categorias</option>
-          {cats.data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        <Select className="w-44" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por tipo">
+          <option value="">Todos os tipos</option>
+          {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
         <div className="ml-auto flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
           <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-accent/15 text-accent-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
@@ -150,7 +152,7 @@ export default function VaultPage() {
             <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Item</th>
-                <th className="px-4 py-3 font-medium">Categoria</th>
+                <th className="px-4 py-3 font-medium">Tipo</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Responsável</th>
                 <th className="px-4 py-3 text-right font-medium">Ações</th>
@@ -179,7 +181,7 @@ export default function VaultPage() {
         </div>
       )}
 
-      <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} categories={cats.data?.categories ?? []} imageStorage={settings.data?.imageStorage ?? false} />
+      <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} imageStorage={settings.data?.imageStorage ?? false} />
       <LoanModal item={loan} onClose={() => setLoan(null)} onDone={refresh} />
       <ReturnModal item={ret} onClose={() => setRet(null)} onDone={refresh} />
       <ConfirmModal

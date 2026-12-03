@@ -6,15 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, SUBCLASS_LABEL } from "@/lib/constants";
+import { ALLOWED_IMAGE_TYPES, ITEM_CATEGORIES, MAX_IMAGE_BYTES, SUBCLASS_LABEL } from "@/lib/constants";
 
 /* ---------- Criar / editar item (com upload de imagem) ---------- */
-export function ItemFormModal({ item, open, onClose, onSaved, categories, imageStorage }: {
+export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   item: ItemDTO | null;
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
-  categories: string[];
   imageStorage: boolean;
 }) {
   const [form, setForm] = useState({ name: "", category: "", description: "" });
@@ -93,9 +92,15 @@ export function ItemFormModal({ item, open, onClose, onSaved, categories, imageS
         <Field label="Nome do item" error={errors.name}>
           <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
         </Field>
-        <Field label="Categoria (opcional)" error={errors.category}>
-          <Input list="item-categories" value={form.category} maxLength={50} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Ex.: Armas, Armaduras, Recursos" />
-          <datalist id="item-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+        <Field label="Tipo (opcional)" error={errors.category}>
+          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <option value="">Sem tipo</option>
+            {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {/* mantém categorias antigas (texto livre) de itens já cadastrados */}
+            {form.category && !(ITEM_CATEGORIES as readonly string[]).includes(form.category) && (
+              <option value={form.category}>{form.category}</option>
+            )}
+          </Select>
         </Field>
         <Field label="Descrição (opcional)" error={errors.description}>
           <Textarea value={form.description} maxLength={1000} onChange={(e) => setForm({ ...form, description: e.target.value })} />
