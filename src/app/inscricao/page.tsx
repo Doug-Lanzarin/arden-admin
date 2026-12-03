@@ -8,7 +8,7 @@ import { ApiError, request } from "@/lib/client";
 
 export default function PublicSignupPage() {
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("+55 ");
   const [code, setCode] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [accounts, setAccounts] = useState<EditAccount[]>([emptyAccount()]);
@@ -25,7 +25,7 @@ export default function PublicSignupPage() {
   function validate(): Record<string, string> {
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = "Informe seu nome";
-    if (!phone.trim()) e.phone = "Informe seu telefone";
+    if (phone.replace(/\D/g, "").length <= 2) e.phone = "Informe seu telefone";
     if (codeRequired && !code.trim()) e.code = "Informe o código do clã";
     return { ...e, ...validateAccounts(accounts) };
   }
