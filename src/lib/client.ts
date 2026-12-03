@@ -99,3 +99,12 @@ export type TransactionDTO = {
   character: { name: string; subclass: Subclass };
   member: { name: string };
 };
+
+export type CharacterListDTO = {
+  id: string;
+  name: string;
+  subclass: Subclass;
+  member: { id: string; name: string };
+  account: { number: number };
+  heldItems: { id: string; name: string }[];
+};

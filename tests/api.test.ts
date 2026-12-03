@@ -185,6 +185,39 @@ describe("contas do membro", () => {
   });
 });
 
+describe("listagem de personagens", () => {
+  it("lista todos e filtra por classe, subclasse, membro, busca e itens emprestados", async () => {
+    const mkMember = async (name: string, phone: string) => (await call("POST", "/api/members", { name, phone })).json.member;
+    const a = await mkMember("T-LP-Ana", "+5511911110000");
+    const b = await mkMember("T-LP-Beto", "+5511922220000");
+    const ch = async (m: any, name: string, subclass: string) => (await call("POST", `/api/members/${m.id}/characters`, { name, subclass })).json.character;
+    const k1 = await ch(a, "T-LP-Cav", "CAVALEIRO");
+    await ch(a, "T-LP-Barb", "BARBARO");
+    await ch(b, "T-LP-Cac", "CACADOR");
+    await ch(b, "T-LP-Lock", "WARLOCK");
+    const item = (await call("POST", "/api/vault/items", { name: "T-LP-Item", classGroup: "GUERREIRO" })).json.item;
+    await call("POST", `/api/vault/items/${item.id}/loan`, { characterId: k1.id });
+
+    const names = async (qs: string) => (await call("GET", `/api/characters?q=T-LP-&${qs}`)).json.characters.map((c: any) => c.name).sort();
+    assert.deepEqual(await names(""), ["T-LP-Barb", "T-LP-Cac", "T-LP-Cav", "T-LP-Lock"]);
+    assert.deepEqual(await names("classGroup=GUERREIRO"), ["T-LP-Barb", "T-LP-Cav"]);
+    assert.deepEqual(await names("classGroup=ARQUEIRO"), ["T-LP-Cac"]);
+    assert.deepEqual(await names("subclass=WARLOCK"), ["T-LP-Lock"]);
+    assert.deepEqual(await names("subclass=ATIRADOR"), []);
+    assert.deepEqual(await names(`memberId=${b.id}`), ["T-LP-Cac", "T-LP-Lock"]);
+    assert.deepEqual(await names("holding=yes"), ["T-LP-Cav"]);
+    assert.deepEqual(await names("holding=no"), ["T-LP-Barb", "T-LP-Cac", "T-LP-Lock"]);
+    assert.deepEqual(await names("classGroup=GUERREIRO&holding=no"), ["T-LP-Barb"]);
+    // busca pelo nome do membro
+    assert.deepEqual((await call("GET", "/api/characters?q=T-LP-Beto")).json.characters.map((c: any) => c.name).sort(), ["T-LP-Cac", "T-LP-Lock"]);
+    const row = (await call("GET", "/api/characters?q=T-LP-Cav")).json.characters[0];
+    assert.equal(row.member.name, "T-LP-Ana");
+    assert.equal(row.account.number, 1);
+    assert.deepEqual(row.heldItems.map((i: any) => i.name), ["T-LP-Item"]);
+    assert.equal((await call("GET", "/api/characters", undefined, { auth: false })).status, 401);
+  });
+});
+
 describe("baú: itens, empréstimo, devolução, histórico", () => {
   let memberId = "", charId = "", otherCharId = "", itemId = "";
   before(async () => {

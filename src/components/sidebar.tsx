@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutDashboard, Menu, Package, ScrollText, Settings, Users, X } from "lucide-react";
+import { LayoutDashboard, Menu, Package, ScrollText, Settings, Swords, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/membros", label: "Membros", icon: Users },
+  { href: "/personagens", label: "Personagens", icon: Swords },
   { href: "/bau", label: "Baú do Clã", icon: Package },
   { href: "/historico", label: "Histórico", icon: ScrollText },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
