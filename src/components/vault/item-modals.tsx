@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
-import { ALLOWED_IMAGE_TYPES, ITEM_CATEGORIES, MAX_IMAGE_BYTES, SUBCLASS_LABEL } from "@/lib/constants";
+import { ALLOWED_IMAGE_TYPES, CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, MAX_IMAGE_BYTES, SUBCLASS_LABEL, type ClassGroupValue } from "@/lib/constants";
 
 /* ---------- Criar / editar item (com upload de imagem) ---------- */
 export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
@@ -16,7 +16,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   onSaved: () => void;
   imageStorage: boolean;
 }) {
-  const [form, setForm] = useState({ name: "", category: "", description: "" });
+  const [form, setForm] = useState({ name: "", category: "", description: "", classGroup: "" as ClassGroupValue | "", subclass: "" });
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
@@ -26,7 +26,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
 
   useEffect(() => {
     if (!open) return;
-    setForm({ name: item?.name ?? "", category: item?.category ?? "", description: item?.description ?? "" });
+    setForm({ name: item?.name ?? "", category: item?.category ?? "", description: item?.description ?? "", classGroup: item?.classGroup ?? "", subclass: item?.subclass ?? "" });
     setFile(null);
     setRemoveImage(false);
     setErrors({});
@@ -50,6 +50,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!form.classGroup) return setErrors({ classGroup: "Selecione a classe do item" });
     setBusy(true);
     setErrors({});
     try {
@@ -92,6 +93,20 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
         <Field label="Nome do item" error={errors.name}>
           <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
         </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Classe" error={errors.classGroup}>
+            <Select value={form.classGroup} onChange={(e) => setForm({ ...form, classGroup: e.target.value as ClassGroupValue | "", subclass: "" })} aria-required>
+              <option value="">Selecione…</option>
+              {CLASS_GROUPS.map((c) => <option key={c} value={c}>{CLASS_LABEL[c]}</option>)}
+            </Select>
+          </Field>
+          <Field label="Subclasse (opcional)" error={errors.subclass} hint={form.classGroup ? "Vazio = serve para toda a classe" : undefined}>
+            <Select value={form.subclass} onChange={(e) => setForm({ ...form, subclass: e.target.value })} disabled={!form.classGroup}>
+              <option value="">{form.classGroup ? `Todas de ${CLASS_LABEL[form.classGroup]}` : "Escolha a classe"}</option>
+              {form.classGroup && CLASS_SUBCLASSES[form.classGroup].map((s) => <option key={s} value={s}>{SUBCLASS_LABEL[s]}</option>)}
+            </Select>
+          </Field>
+        </div>
         <Field label="Tipo (opcional)" error={errors.category}>
           <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
             <option value="">Sem tipo</option>

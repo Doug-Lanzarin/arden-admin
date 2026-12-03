@@ -40,6 +40,7 @@ tests/api.test.ts    testes de integração da API
 - Empréstimo e devolução são **transações** com atualização condicional; 6 empréstimos simultâneos do mesmo item resultam em exatamente 1 sucesso (testado).
 - *Check constraint* no banco: item `LOANED` ⇔ tem personagem e data; `AVAILABLE` ⇔ não tem.
 - O histórico é **imutável**: FKs com `ON DELETE RESTRICT`. Não é possível excluir membro, personagem ou item que tenha movimentações, nem membro/personagem com item emprestado. A mensagem explica o motivo.
+- Cada item tem **classe** (obrigatória: Guerreiro, Arqueiro ou Feiticeiro) e **subclasse** opcional. Item sem subclasse vale para toda a classe e aparece no filtro de qualquer subclasse dela; o banco garante que a subclasse pertence à classe.
 - Telefone é normalizado para o formato internacional (`+5511999998888`) e exibido formatado.
 
 ## Rodando localmente
@@ -105,7 +106,7 @@ O teste sobe um mock do Cloudinary na porta 4010, por isso o servidor precisa se
 ### 3. Deploy — Vercel
 1. Suba o repositório no GitHub e importe na [Vercel](https://vercel.com).
 2. Em *Environment Variables*, defina: `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET` (novo, ≥ 32 caracteres), `SESSION_TTL_HOURS` (opcional), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-3. Faça o deploy. O build roda `prisma generate && next build`.
+3. Faça o deploy. Em produção, o build aplica as migrações pendentes do banco (`prisma migrate deploy`) e compila (`scripts/build.mjs`); por isso `DIRECT_URL` precisa estar definida na Vercel.
 
 ### 4. Migrations e chave de acesso (do seu computador, uma vez)
 Aponte o `.env` local para o banco de **produção** e execute:

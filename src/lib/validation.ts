@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SUBCLASSES } from "./constants";
+import { CLASS_GROUPS, SUBCLASSES, SUBCLASS_PARENT } from "./constants";
 
 /** Remove espaços, parênteses e hífens; mantém "+" inicial e dígitos. */
 export function normalizePhone(raw: string): string {
@@ -40,11 +40,22 @@ export const characterSchema = z.object({
   subclass: z.enum(SUBCLASSES, { error: "Selecione uma subclasse válida" }),
 });
 
-export const itemSchema = z.object({
-  name: requiredText("Nome do item", 100),
-  category: optionalText(50),
-  description: optionalText(1000),
-});
+export const itemSchema = z
+  .object({
+    name: requiredText("Nome do item", 100),
+    category: optionalText(50),
+    description: optionalText(1000),
+    classGroup: z.enum(CLASS_GROUPS, { error: "Selecione a classe do item" }),
+    // Vazio = o item serve para todas as subclasses da classe.
+    subclass: z
+      .union([z.enum(SUBCLASSES), z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v ? v : null)),
+  })
+  .refine((v) => v.subclass === null || SUBCLASS_PARENT[v.subclass] === v.classGroup, {
+    path: ["subclass"],
+    message: "A subclasse não pertence à classe escolhida",
+  });
 
 export const loanSchema = z.object({
   characterId: requiredText("Personagem", 60),

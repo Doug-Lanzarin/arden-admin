@@ -32,3 +32,28 @@ export const SESSION_COOKIE = "arden_session";
 
 /** Tipos de item selecionáveis no cadastro. Categorias antigas (texto livre) continuam válidas. */
 export const ITEM_CATEGORIES = ["Arma", "Armadura", "Outro"] as const;
+
+export const CLASS_GROUPS = ["GUERREIRO", "ARQUEIRO", "FEITICEIRO"] as const;
+export type ClassGroupValue = (typeof CLASS_GROUPS)[number];
+
+export const CLASS_LABEL: Record<ClassGroupValue, string> = {
+  GUERREIRO: "Guerreiro",
+  ARQUEIRO: "Arqueiro",
+  FEITICEIRO: "Feiticeiro",
+};
+
+/** Hierarquia classe → subclasses. */
+export const CLASS_SUBCLASSES: Record<ClassGroupValue, readonly SubclassValue[]> = {
+  GUERREIRO: ["BARBARO", "CAVALEIRO"],
+  ARQUEIRO: ["ATIRADOR", "CACADOR"],
+  FEITICEIRO: ["WARLOCK", "CONJURADOR"],
+};
+
+export const SUBCLASS_PARENT: Record<SubclassValue, ClassGroupValue> = {
+  BARBARO: "GUERREIRO",
+  CAVALEIRO: "GUERREIRO",
+  ATIRADOR: "ARQUEIRO",
+  CACADOR: "ARQUEIRO",
+  WARLOCK: "FEITICEIRO",
+  CONJURADOR: "FEITICEIRO",
+};

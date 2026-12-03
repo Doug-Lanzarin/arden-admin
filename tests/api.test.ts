@@ -149,10 +149,37 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
 
   it("cria item e valida", async () => {
     assert.equal((await call("POST", "/api/vault/items", { name: "  " })).status, 400);
-    const r = await call("POST", "/api/vault/items", { name: "T-Espada Rúnica", category: "Armas", description: "" });
+    const r = await call("POST", "/api/vault/items", { name: "T-Espada Rúnica", category: "Armas", description: "", classGroup: "GUERREIRO", subclass: "CAVALEIRO" });
     assert.equal(r.status, 201);
     assert.equal(r.json.item.status, "AVAILABLE");
     itemId = r.json.item.id;
+  });
+  it("classe é obrigatória; subclasse precisa pertencer à classe", async () => {
+    const a = await call("POST", "/api/vault/items", { name: "T-SemClasse" });
+    assert.equal(a.status, 400);
+    assert.ok(a.json.fields.classGroup);
+    const b = await call("POST", "/api/vault/items", { name: "T-Errado", classGroup: "GUERREIRO", subclass: "CACADOR" });
+    assert.equal(b.status, 400);
+    assert.ok(b.json.fields.subclass);
+    assert.equal((await call("POST", "/api/vault/items", { name: "T-Ok", classGroup: "ARQUEIRO", subclass: "" })).json.item.subclass, null);
+  });
+  it("filtro por classe/subclasse: item sem subclasse vale para toda a classe", async () => {
+    const mk = async (name: string, classGroup: string, subclass?: string) =>
+      (await call("POST", "/api/vault/items", { name, classGroup, subclass })).json.item.id as string;
+    const geral = await mk("T-F-Geral", "GUERREIRO");
+    const barb = await mk("T-F-Barbaro", "GUERREIRO", "BARBARO");
+    const cav = await mk("T-F-Cavaleiro", "GUERREIRO", "CAVALEIRO");
+    const arq = await mk("T-F-Cacador", "ARQUEIRO", "CACADOR");
+    const ids = async (qs: string) =>
+      new Set<string>((await call("GET", `/api/vault/items?q=T-F-&${qs}`)).json.items.map((i: any) => i.id));
+    assert.deepEqual(await ids("subclass=CAVALEIRO"), new Set([geral, cav]));
+    assert.deepEqual(await ids("subclass=BARBARO"), new Set([geral, barb]));
+    assert.deepEqual(await ids("subclass=CACADOR"), new Set([arq]));
+    assert.deepEqual(await ids("subclass=ATIRADOR"), new Set());
+    assert.deepEqual(await ids("classGroup=GUERREIRO"), new Set([geral, barb, cav]));
+    assert.deepEqual(await ids("classGroup=ARQUEIRO"), new Set([arq]));
+    assert.deepEqual(await ids("classGroup=FEITICEIRO"), new Set());
+    assert.equal((await ids("")).size, 4);
   });
   it("upload: valida tamanho, tipo e conteúdo", async () => {
     const mk = (bytes: Uint8Array, type: string, name = "a.png") => {
@@ -191,7 +218,7 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
     assert.equal((await call("POST", `/api/vault/items/${itemId}/loan`, { characterId: otherCharId })).status, 409);
 
     // concorrência: 6 empréstimos simultâneos de um item novo => exatamente 1 sucesso
-    const it2 = (await call("POST", "/api/vault/items", { name: "T-Escudo" })).json.item.id;
+    const it2 = (await call("POST", "/api/vault/items", { name: "T-Escudo", classGroup: "GUERREIRO" })).json.item.id;
     const rs = await Promise.all(Array.from({ length: 6 }, () => call("POST", `/api/vault/items/${it2}/loan`, { characterId: otherCharId })));
     assert.equal(rs.filter((r) => r.status === 200).length, 1);
     assert.equal(rs.filter((r) => r.status === 409).length, 5);
@@ -233,7 +260,7 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
     assert.equal((await call("DELETE", `/api/characters/${c.id}`)).status, 200);
   });
   it("item sem histórico pode ser excluído", async () => {
-    const i = (await call("POST", "/api/vault/items", { name: "T-Lixo" })).json.item;
+    const i = (await call("POST", "/api/vault/items", { name: "T-Lixo", classGroup: "ARQUEIRO" })).json.item;
     assert.equal((await call("DELETE", `/api/vault/items/${i.id}`)).status, 200);
   });
   it("dashboard reflete os números", async () => {

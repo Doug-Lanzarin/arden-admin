@@ -83,6 +83,8 @@ export type ItemDTO = {
   imageUrl: string | null;
   category: string | null;
   description: string | null;
+  classGroup: "GUERREIRO" | "ARQUEIRO" | "FEITICEIRO" | null;
+  subclass: Subclass | null;
   status: "AVAILABLE" | "LOANED";
   loanedAt: string | null;
   currentCharacter: { id: string; name: string; subclass: Subclass; member: { id: string; name: string } } | null;

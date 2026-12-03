@@ -17,6 +17,12 @@ enum Subclass {
   CAVALEIRO
 }
 
+enum ClassGroup {
+  GUERREIRO
+  ARQUEIRO
+  FEITICEIRO
+}
+
 enum ItemStatus {
   AVAILABLE
   LOANED
@@ -59,6 +65,9 @@ model VaultItem {
   imageUrl         String?
   imagePublicId    String?
   category         String?
+  // Classe do item (obrigatória no cadastro; nula só em itens antigos). Subclasse nula = serve para toda a classe.
+  classGroup       ClassGroup?
+  subclass         Subclass?
   description      String?
   status           ItemStatus    @default(AVAILABLE)
   // Estado atual do empréstimo (nulo quando disponível)
@@ -71,6 +80,7 @@ model VaultItem {
 
   @@index([status])
   @@index([category])
+  @@index([classGroup, subclass])
 }
 
 model VaultTransaction {
