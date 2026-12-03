@@ -85,7 +85,7 @@ export default function CharactersPage() {
                   <th className="px-4 py-3 font-medium">Subclasse</th>
                   <th className="px-4 py-3 font-medium">Membro</th>
                   <th className="px-4 py-3 font-medium">Conta</th>
-                  <th className="px-4 py-3 font-medium">Itens emprestados</th>
+                  <th className="px-4 py-3 font-medium">Item do baú</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -102,7 +102,14 @@ export default function CharactersPage() {
                     </td>
                     <td className="hidden px-4 py-3 text-accent-strong md:table-cell">Conta {c.account.number}</td>
                     <td className="block py-0.5 md:table-cell md:px-4 md:py-3">
-                      {c.heldItems.length === 0 ? <span className="text-muted">—</span> : <span className="text-loan">{c.heldItems.map((i) => i.name).join(", ")}</span>}
+                      {c.heldItems.length === 0 ? (
+                        <span className="text-muted">—</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded border border-loan/40 bg-loan/10 px-2 py-0.5 text-xs font-medium text-loan">
+                          <span className="h-1.5 w-1.5 rounded-full bg-loan" />
+                          {c.heldItems.length === 1 ? "Com item" : `Com ${c.heldItems.length} itens`}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
