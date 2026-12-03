@@ -20,3 +20,8 @@ export function safeEqualHex(a: string, b: string): boolean {
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
+
+/** Token do link público de um item (192 bits, não adivinhável). */
+export function generateShareToken(): string {
+  return randomBytes(24).toString("base64url");
+}

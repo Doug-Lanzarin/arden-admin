@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { HandCoins, ImageOff, LayoutGrid, Package, Pencil, Plus, Rows3, Search, Trash2, Undo2 } from "lucide-react";
+import { HandCoins, ImageOff, LayoutGrid, Package, Pencil, Plus, Rows3, Search, Share2, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
 import { ItemClassBadge, StatusBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
-import { ItemFormModal, LoanModal, ReturnModal } from "@/components/vault/item-modals";
+import { ItemFormModal, LoanModal, ReturnModal, ShareModal } from "@/components/vault/item-modals";
 import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
 import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
 import { cn, dateTime } from "@/lib/utils";
@@ -64,6 +64,7 @@ export default function VaultPage() {
   const [form, setForm] = useState<{ open: boolean; item: ItemDTO | null }>({ open: false, item: null });
   const [loan, setLoan] = useState<ItemDTO | null>(null);
   const [ret, setRet] = useState<ItemDTO | null>(null);
+  const [share, setShare] = useState<ItemDTO | null>(null);
   const [del, setDel] = useState<ItemDTO | null>(null);
   const [delError, setDelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +96,7 @@ export default function VaultPage() {
       ) : (
         <Button size="sm" onClick={() => setRet(i)}><Undo2 className="h-3.5 w-3.5" /> Devolver item</Button>
       )}
+      <Button size="icon" variant="ghost" aria-label={`Compartilhar ${i.name}`} title={i.shareToken ? "Compartilhado" : "Compartilhar"} onClick={() => setShare(i)}><Share2 className={cn("h-3.5 w-3.5", i.shareToken && "text-accent-strong")} /></Button>
       <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ open: true, item: i })}><Pencil className="h-3.5 w-3.5" /></Button>
       <Button size="icon" variant="ghost" aria-label={`Excluir ${i.name}`} onClick={() => { setDelError(null); setDel(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>
     </>
@@ -220,6 +222,7 @@ export default function VaultPage() {
 
       <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} imageStorage={settings.data?.imageStorage ?? false} />
       <LoanModal item={loan} onClose={() => setLoan(null)} onDone={refresh} />
+      <ShareModal item={share} onClose={() => setShare(null)} onDone={refresh} />
       <ReturnModal item={ret} onClose={() => setRet(null)} onDone={refresh} />
       <ConfirmModal
         open={!!del}

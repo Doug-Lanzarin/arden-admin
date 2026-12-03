@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Trash2, Undo2 } from "lucide-react";
+import { Copy, ImagePlus, Link2Off, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -287,6 +287,64 @@ export function ReturnModal({ item, onClose, onDone }: { item: ItemDTO | null; o
           <Button type="submit" variant="primary" loading={busy}>Devolver item</Button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/* ---------- Compartilhar (link público só com a imagem e os dados do item) ---------- */
+export function ShareModal({ item, onClose, onDone }: { item: ItemDTO | null; onClose: () => void; onDone: () => void }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setToken(null);
+    setError(null);
+    if (!item) return;
+    let alive = true;
+    request<{ item: ItemDTO }>(`/api/vault/items/${item.id}/share`, { method: "POST" })
+      .then((r) => { if (alive) { setToken(r.item.shareToken); onDone(); } })
+      .catch((err) => alive && setError(err instanceof Error ? err.message : "Erro ao gerar o link"));
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id]);
+
+  const url = token && typeof window !== "undefined" ? `${window.location.origin}/i/${token}` : "";
+
+  async function stop() {
+    if (!item) return;
+    setBusy(true);
+    try {
+      await request(`/api/vault/items/${item.id}/share`, { method: "DELETE" });
+      toast.success("Compartilhamento desativado");
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao desativar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={!!item} onClose={onClose} title="Compartilhar item" description="Qualquer pessoa com este link vê a imagem e os dados do item, sem precisar de acesso ao sistema.">
+      <div className="space-y-4">
+        <p className="text-sm text-ink">{item?.name}</p>
+        {url ? (
+          <div className="flex gap-2">
+            <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="h-10 min-w-0 flex-1 rounded-md border border-line bg-surface-2 px-3 text-sm text-ink" />
+            <Button onClick={() => navigator.clipboard.writeText(url).then(() => toast.success("Link copiado"), () => toast.error("Não foi possível copiar"))}><Copy className="h-4 w-4" /> Copiar</Button>
+          </div>
+        ) : !error ? (
+          <p className="text-sm text-muted">Gerando link…</p>
+        ) : null}
+        <p className="text-xs text-muted">A página pública não mostra empréstimos, membros nem histórico. Desativar o link faz o endereço parar de funcionar.</p>
+        {error && <p className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
+        <div className="flex justify-between gap-2">
+          <Button variant="ghost" onClick={stop} loading={busy} disabled={!token}><Link2Off className="h-4 w-4" /> Parar de compartilhar</Button>
+          <Button variant="primary" onClick={onClose}>Fechar</Button>
+        </div>
+      </div>
     </Modal>
   );
 }

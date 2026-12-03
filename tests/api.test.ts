@@ -523,6 +523,37 @@ describe("inscrições (formulário público + aprovação)", () => {
   });
 });
 
+describe("link público de item", () => {
+  it("exige login para gerar/desativar e expõe só dados do item", async () => {
+    const item = (await call("POST", "/api/vault/items", { name: "T-Share-Item", classGroup: "ARQUEIRO", level: 33, description: "Arco raro" })).json.item;
+    assert.equal(item.shareToken, null);
+    assert.equal((await call("POST", `/api/vault/items/${item.id}/share`, {}, { auth: false })).status, 401);
+    assert.equal((await call("DELETE", `/api/vault/items/${item.id}/share`, undefined, { auth: false })).status, 401);
+    assert.equal((await call("POST", "/api/vault/items/nao-existe/share", {})).status, 404);
+
+    const a = (await call("POST", `/api/vault/items/${item.id}/share`, {})).json.item;
+    assert.ok(a.shareToken && a.shareToken.length >= 30);
+    const b = (await call("POST", `/api/vault/items/${item.id}/share`, {})).json.item;
+    assert.equal(b.shareToken, a.shareToken, "idempotente");
+
+    // público: sem cookie
+    const page = await fetch(`${BASE}/i/${a.shareToken}`, { redirect: "manual" });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /T-Share-Item/);
+    assert.match(html, /Arco raro/);
+    assert.doesNotMatch(html, /Emprestado|Histórico/);
+
+    assert.equal((await call("DELETE", `/api/vault/items/${item.id}/share`)).status, 200);
+    const gone = await (await fetch(`${BASE}/i/${a.shareToken}`, { redirect: "manual" })).text();
+    assert.match(gone, /Link indisponível/);
+    assert.doesNotMatch(gone, /T-Share-Item/);
+    const bogus = await fetch(`${BASE}/i/token-que-nao-existe-123456`, { redirect: "manual" });
+    assert.equal(bogus.status, 200);
+    assert.match(await bogus.text(), /Link indisponível/);
+  });
+});
+
 describe("logout", () => {
   it("encerra a sessão", async () => {
     const r = await call("POST", "/api/auth/logout");

@@ -94,6 +94,8 @@ model VaultItem {
   classGroup         ClassGroup?
   subclass           Subclass?
   description        String?
+  // Token do link público de visualização (nulo = não compartilhado)
+  shareToken         String?            @unique
   status             ItemStatus         @default(AVAILABLE)
   // Estado atual do empréstimo (nulo quando disponível)
   currentCharacterId String?
