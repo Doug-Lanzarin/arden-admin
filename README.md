@@ -43,6 +43,8 @@ tests/api.test.ts    testes de integração da API
 - Cada membro tem uma ou mais **contas** de jogo (Conta 1, Conta 2…) e cada personagem pertence a uma conta. Todo membro nasce com a Conta 1; só é possível excluir uma conta vazia, e nunca a única do membro. O dashboard mostra o total de contas.
 - Itens não têm campo de nome: o nome é gerado, como **Arma de Guerreiro (Cavaleiro) - Level 50**. Itens antigos com nome próprio o mantêm. O **level** (1 a 60) e a **classe** são obrigatórios.
 - Cada item tem **classe** (obrigatória: Guerreiro, Arqueiro ou Feiticeiro) e **subclasse** opcional. Item sem subclasse vale para toda a classe e aparece no filtro de qualquer subclasse dela. Filtrar só pela classe mostra apenas os itens gerais da classe (um item de Cavaleiro não serve para Bárbaro); o banco garante que a subclasse pertence à classe.
+- **Inscrição pública com aprovação**: o link `/inscricao` (mostrado em Configurações) permite que o pessoal informe nome, telefone, contas e personagens. O envio **nunca cria membro**: vira uma inscrição *pendente* em **Inscrições**, onde a liderança pode **editar** tudo, **aprovar** (cria o membro, as contas e os personagens, de forma transacional; aprovações simultâneas geram um único membro) ou **recusar**. Inscrições já analisadas não podem mais ser editadas. Há aviso quando o telefone já pertence a um membro.
+- Proteções do formulário público: campo-armadilha (honeypot), limite por IP (`SUBMISSION_RATE_MAX`, padrão 5/hora), corpo máximo de 20 KB, no máximo 300 pendentes e, opcionalmente, um **código do clã** (`SUBMISSION_CODE`) que o usuário precisa digitar.
 - Telefone é normalizado para o formato internacional (`+5511999998888`) e exibido formatado.
 
 ## Rodando localmente
@@ -107,7 +109,7 @@ O teste sobe um mock do Cloudinary na porta 4010, por isso o servidor precisa se
 
 ### 3. Deploy — Vercel
 1. Suba o repositório no GitHub e importe na [Vercel](https://vercel.com).
-2. Em *Environment Variables*, defina: `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET` (novo, ≥ 32 caracteres), `SESSION_TTL_HOURS` (opcional), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+2. Em *Environment Variables*, defina: `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET` (novo, ≥ 32 caracteres), `SESSION_TTL_HOURS` (opcional), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Opcionais do formulário público: `SUBMISSION_CODE`, `SUBMISSION_RATE_MAX`.
 3. Faça o deploy. Em produção, o build aplica as migrações pendentes do banco (`prisma migrate deploy`) e compila (`scripts/build.mjs`); por isso `DIRECT_URL` precisa estar definida na Vercel.
 
 ### 4. Migrations e chave de acesso (do seu computador, uma vez)

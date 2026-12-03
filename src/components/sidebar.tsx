@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { LayoutDashboard, Menu, Package, ScrollText, Settings, Swords, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ClipboardList, LayoutDashboard, Menu, Package, ScrollText, Settings, Swords, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { request } from "@/lib/client";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/membros", label: "Membros", icon: Users },
+  { href: "/inscricoes", label: "Inscrições", icon: ClipboardList },
   { href: "/personagens", label: "Personagens", icon: Swords },
   { href: "/bau", label: "Baú do Clã", icon: Package },
   { href: "/historico", label: "Histórico", icon: ScrollText },
@@ -17,6 +19,15 @@ const NAV = [
 export function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(0);
+
+  // Contador de inscrições aguardando aprovação (atualiza ao navegar e quando a lista muda).
+  useEffect(() => {
+    const load = () => request<{ pending: number }>("/api/submissions/pending-count").then((r) => setPending(r.pending)).catch(() => {});
+    void load();
+    window.addEventListener("submissions-changed", load);
+    return () => window.removeEventListener("submissions-changed", load);
+  }, [pathname]);
 
   const nav = (
     <nav className="flex-1 space-y-1 px-3">
@@ -36,6 +47,9 @@ export function Sidebar() {
             )}
           >
             <Icon className="h-4 w-4" /> {label}
+            {href === "/inscricoes" && pending > 0 && (
+              <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black" aria-label={`${pending} pendentes`}>{pending}</span>
+            )}
           </Link>
         );
       })}

@@ -7,6 +7,9 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const session = await readSessionJwt(req.cookies.get(SESSION_COOKIE)?.value);
 
+  // Formulário público de inscrição (as inscrições só viram membros após aprovação no painel).
+  if (pathname === "/inscricao" || pathname.startsWith("/api/public/")) return NextResponse.next();
+
   if (pathname === "/login" || pathname === "/api/auth/login") {
     if (session && pathname === "/login") return NextResponse.redirect(new URL("/", req.url));
     return NextResponse.next();

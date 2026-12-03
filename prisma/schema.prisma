@@ -23,6 +23,12 @@ enum ClassGroup {
   FEITICEIRO
 }
 
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ItemStatus {
   AVAILABLE
   LOANED
@@ -122,4 +128,19 @@ model Authentication {
   id        String   @id @default(cuid())
   tokenHash String   @unique
   createdAt DateTime @default(now())
+}
+
+// Inscrição enviada pelo formulário público; só vira membro depois de aprovada no painel.
+model Submission {
+  id         String           @id @default(cuid())
+  name       String
+  phone      String
+  // [{ characters: [{ name, subclass }] }] — a ordem define Conta 1, Conta 2…
+  accounts   Json
+  status     SubmissionStatus @default(PENDING)
+  memberId   String?
+  createdAt  DateTime         @default(now())
+  reviewedAt DateTime?
+
+  @@index([status, createdAt])
 }

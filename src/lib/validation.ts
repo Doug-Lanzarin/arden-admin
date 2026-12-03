@@ -73,3 +73,43 @@ export const returnSchema = z.object({ notes: optionalText(500) });
 export type MemberInput = z.infer<typeof memberSchema>;
 export type CharacterInput = z.infer<typeof characterSchema>;
 export type ItemInput = z.infer<typeof itemSchema>;
+
+// --- Formulário público de inscrição ---
+export const MAX_SUBMISSION_ACCOUNTS = 10;
+export const MAX_SUBMISSION_CHARACTERS = 20;
+
+export const submissionAccountsSchema = z
+  .array(
+    z.object({
+      characters: z
+        .array(characterSchema.pick({ name: true, subclass: true }))
+        .min(1, "Cada conta precisa de pelo menos um personagem")
+        .max(MAX_SUBMISSION_CHARACTERS, `No máximo ${MAX_SUBMISSION_CHARACTERS} personagens por conta`),
+    }),
+  )
+  .min(1, "Informe pelo menos uma conta")
+  .max(MAX_SUBMISSION_ACCOUNTS, `No máximo ${MAX_SUBMISSION_ACCOUNTS} contas`)
+  .superRefine((accounts, ctx) => {
+    // Nome de personagem é único por membro: não pode repetir entre as contas da mesma inscrição.
+    const seen = new Set<string>();
+    accounts.forEach((acc, ai) =>
+      acc.characters.forEach((c, ci) => {
+        const key = c.name.toLowerCase();
+        if (seen.has(key)) ctx.addIssue({ code: "custom", path: [ai, "characters", ci, "name"], message: `O personagem "${c.name}" aparece mais de uma vez` });
+        seen.add(key);
+      }),
+    );
+  });
+
+export const submissionSchema = z.object({
+  name: requiredText("Nome", 100),
+  phone,
+  code: z.string().trim().max(100).optional(),
+  website: z.string().max(200).optional(), // campo-armadilha (honeypot): humanos não preenchem
+  accounts: submissionAccountsSchema,
+});
+
+export type SubmissionAccounts = { characters: { name: string; subclass: (typeof SUBCLASSES)[number] }[] }[];
+
+/** Edição de uma inscrição pendente pelo administrador (sem código nem honeypot). */
+export const submissionEditSchema = submissionSchema.pick({ name: true, phone: true, accounts: true });

@@ -1,14 +1,15 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ImageOff, KeyRound, LogOut, Timer } from "lucide-react";
+import { CheckCircle2, ClipboardList, Copy, ImageOff, KeyRound, LogOut, Timer } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { request, useApi } from "@/lib/client";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { data, error, loading, reload } = useApi<{ imageStorage: boolean; sessionHours: number }>("/api/settings");
+  const { data, error, loading, reload } = useApi<{ imageStorage: boolean; sessionHours: number; signupCodeRequired: boolean }>("/api/settings");
   const [busy, setBusy] = useState(false);
 
   async function logout() {
@@ -31,6 +32,15 @@ export default function SettingsPage() {
             </p>
             <p className="mt-3 flex items-center gap-2 text-sm"><Timer className="h-4 w-4 text-accent" /> A sessão expira após {data.sessionHours} hora(s).</p>
             <Button className="mt-4" onClick={logout} loading={busy}><LogOut className="h-4 w-4" /> Sair</Button>
+          </section>
+          <section className="rounded-lg border border-line bg-surface p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-display text-sm uppercase tracking-widest text-muted"><ClipboardList className="h-4 w-4" /> Formulário de inscrição</h2>
+            <p className="text-sm text-muted">Compartilhe este link com o pessoal. Os envios aparecem em <strong className="text-ink">Inscrições</strong> e só viram membros depois da sua aprovação.</p>
+            <div className="mt-3 flex gap-2">
+              <input readOnly aria-label="Link do formulário" value={typeof window === "undefined" ? "" : `${window.location.origin}/inscricao`} className="h-10 min-w-0 flex-1 rounded-md border border-line-strong bg-bg/60 px-3 text-sm" onFocus={(e) => e.currentTarget.select()} />
+              <Button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/inscricao`).then(() => toast.success("Link copiado"), () => toast.error("Não foi possível copiar"))}><Copy className="h-4 w-4" /> Copiar</Button>
+            </div>
+            <p className="mt-3 text-xs text-muted">{data.signupCodeRequired ? "O formulário exige o código do clã (variável SUBMISSION_CODE)." : "Qualquer pessoa com o link pode enviar. Para exigir um código, defina SUBMISSION_CODE no servidor."}</p>
           </section>
           <section className="rounded-lg border border-line bg-surface p-5">
             <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-muted">Armazenamento de imagens</h2>

@@ -14,8 +14,8 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const TOKEN = process.env.TEST_TOKEN ?? "";
 let cookie = "";
 
-async function call(method: string, path: string, body?: unknown, opts: { auth?: boolean; form?: FormData } = {}) {
-  const headers: Record<string, string> = {};
+async function call(method: string, path: string, body?: unknown, opts: { auth?: boolean; form?: FormData; headers?: Record<string, string> } = {}) {
+  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.auth !== false && cookie) headers.cookie = cookie;
   let payload: BodyInit | undefined;
   if (opts.form) payload = opts.form;
@@ -400,6 +400,126 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
     assert.equal(d.loaned, items.filter((i: any) => i.status === "LOANED").length);
     assert.equal(d.available + d.loaned, d.items);
     assert.ok(d.members >= 1 && d.characters >= 2 && d.recent.length > 0);
+  });
+});
+
+describe("inscrições (formulário público + aprovação)", () => {
+  let n = 0;
+  const ip = () => ({ "x-forwarded-for": `10.1.0.${++n}` });
+  const submit = (body: unknown, ipHeader = ip()) => call("POST", "/api/public/submissions", body, { auth: false, headers: ipHeader });
+  const valid = (over: Record<string, unknown> = {}) => ({
+    name: "T-Insc Maria",
+    phone: "+55 21 98888-7777",
+    accounts: [
+      { characters: [{ name: "T-Insc-A", subclass: "BARBARO" }, { name: "T-Insc-B", subclass: "WARLOCK" }] },
+      { characters: [{ name: "T-Insc-C", subclass: "CACADOR" }] },
+    ],
+    ...over,
+  });
+  const pending = async () => (await call("GET", "/api/submissions?status=PENDING")).json.submissions as any[];
+  const find = async (name: string) => (await pending()).find((s) => s.name === name);
+
+  it("form-config é público e a API de revisão exige login", async () => {
+    const cfg = await call("GET", "/api/public/form-config", undefined, { auth: false });
+    assert.equal(cfg.status, 200);
+    assert.equal(cfg.json.codeRequired, false);
+    for (const [m, p] of [["GET", "/api/submissions"], ["GET", "/api/submissions/pending-count"], ["POST", "/api/submissions/x/approve"], ["POST", "/api/submissions/x/reject"], ["PATCH", "/api/submissions/x"], ["DELETE", "/api/submissions/x"]] as const) {
+      assert.equal((await call(m, p, m === "GET" ? undefined : {}, { auth: false })).status, 401, `${m} ${p}`);
+    }
+  });
+  it("envio público NÃO cria membro: fica pendente", async () => {
+    const before = (await call("GET", "/api/members")).json.members.length;
+    const r = await submit(valid());
+    assert.equal(r.status, 201);
+    assert.equal((await call("GET", "/api/members")).json.members.length, before, "nenhum membro criado");
+    const sub = await find("T-Insc Maria");
+    assert.ok(sub);
+    assert.equal(sub.phone, "+5521988887777");
+    assert.equal(sub.accounts.length, 2);
+    assert.ok((await call("GET", "/api/submissions/pending-count")).json.pending >= 1);
+  });
+  it("valida os dados enviados", async () => {
+    assert.equal((await submit(valid({ name: "" }))).status, 400);
+    assert.equal((await submit(valid({ phone: "123" }))).status, 400);
+    assert.equal((await submit(valid({ accounts: [] }))).status, 400);
+    assert.equal((await submit(valid({ accounts: [{ characters: [] }] }))).status, 400);
+    assert.equal((await submit(valid({ accounts: [{ characters: [{ name: "X", subclass: "MAGO" }] }] }))).status, 400);
+    const dup = await submit(valid({ accounts: [{ characters: [{ name: "Igual", subclass: "BARBARO" }] }, { characters: [{ name: "igual", subclass: "WARLOCK" }] }] }));
+    assert.equal(dup.status, 400);
+    assert.match(dup.json.error, /mais de uma vez/);
+    assert.equal((await submit(valid({ accounts: Array.from({ length: 11 }, (_, i) => ({ characters: [{ name: `C${i}`, subclass: "BARBARO" }] })) }))).status, 400);
+    const big = await call("POST", "/api/public/submissions", { ...valid(), name: "x".repeat(30000) }, { auth: false, headers: ip() });
+    assert.ok([400, 413].includes(big.status));
+  });
+  it("campo-armadilha (honeypot) descarta o envio sem gravar", async () => {
+    const before = (await pending()).length;
+    const r = await submit(valid({ name: "T-Insc Robo", website: "http://spam" }));
+    assert.equal(r.status, 201);
+    assert.equal((await pending()).length, before);
+  });
+  it("limita envios por IP", async () => {
+    const same = { "x-forwarded-for": "10.9.9.9" };
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) codes.push((await submit(valid({ name: `T-Insc Rate${i}` }), same)).status);
+    assert.deepEqual(codes.slice(0, 5), [201, 201, 201, 201, 201]);
+    assert.equal(codes[5], 429);
+    assert.equal(codes[6], 429);
+    // limpa o que o teste criou
+    for (const s of (await pending()).filter((x) => x.name.startsWith("T-Insc Rate"))) await call("POST", `/api/submissions/${s.id}/reject`);
+  });
+  it("editar antes de aprovar: corrige nome, telefone, contas e personagens", async () => {
+    const sub = await find("T-Insc Maria");
+    const edited = await call("PATCH", `/api/submissions/${sub.id}`, {
+      name: "T-Insc Maria Silva",
+      phone: "+5521977776666",
+      accounts: [
+        { characters: [{ name: "T-Insc-A", subclass: "CAVALEIRO" }, { name: "T-Insc-B", subclass: "WARLOCK" }] },
+        { characters: [{ name: "T-Insc-C", subclass: "CACADOR" }, { name: "T-Insc-D", subclass: "ATIRADOR" }] },
+        { characters: [{ name: "T-Insc-E", subclass: "CONJURADOR" }] },
+      ],
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.json.submission.name, "T-Insc Maria Silva");
+    assert.equal(edited.json.submission.accounts.length, 3);
+    assert.equal((await call("PATCH", `/api/submissions/${sub.id}`, { name: "", phone: "1", accounts: [] })).status, 400);
+    assert.equal((await call("PATCH", "/api/submissions/nao-existe", { name: "A", phone: "+5511999990000", accounts: [{ characters: [{ name: "Z", subclass: "BARBARO" }] }] })).status, 404);
+  });
+  it("aprovar cria membro, contas e personagens com os dados EDITADOS", async () => {
+    const sub = await find("T-Insc Maria Silva");
+    const r = await call("POST", `/api/submissions/${sub.id}/approve`);
+    assert.equal(r.status, 201);
+    const m = (await call("GET", `/api/members/${r.json.member.id}`)).json.member;
+    assert.equal(m.name, "T-Insc Maria Silva");
+    assert.equal(m.phone, "+5521977776666");
+    assert.deepEqual(m.accounts.map((a: any) => a.number), [1, 2, 3]);
+    const byAcc = (num: number) => m.characters.filter((c: any) => c.accountId === m.accounts.find((a: any) => a.number === num).id).map((c: any) => `${c.name}:${c.subclass}`).sort();
+    assert.deepEqual(byAcc(1), ["T-Insc-A:CAVALEIRO", "T-Insc-B:WARLOCK"]);
+    assert.deepEqual(byAcc(2), ["T-Insc-C:CACADOR", "T-Insc-D:ATIRADOR"]);
+    assert.deepEqual(byAcc(3), ["T-Insc-E:CONJURADOR"]);
+    // não é mais editável nem aprovável
+    assert.equal((await call("POST", `/api/submissions/${sub.id}/approve`)).status, 409);
+    assert.equal((await call("PATCH", `/api/submissions/${sub.id}`, { name: "X", phone: "+5511999990000", accounts: [{ characters: [{ name: "Z", subclass: "BARBARO" }] }] })).status, 409);
+    assert.equal((await call("POST", `/api/submissions/${sub.id}/reject`)).status, 409);
+    const approved = (await call("GET", "/api/submissions?status=APPROVED")).json.submissions.find((s: any) => s.id === sub.id);
+    assert.equal(approved.memberId, r.json.member.id);
+  });
+  it("aprovações simultâneas criam um único membro", async () => {
+    await submit(valid({ name: "T-Insc Corrida", phone: "+5531955554444", accounts: [{ characters: [{ name: "T-Insc-Race", subclass: "BARBARO" }] }] }));
+    const sub = await find("T-Insc Corrida");
+    const rs = await Promise.all(Array.from({ length: 5 }, () => call("POST", `/api/submissions/${sub.id}/approve`)));
+    assert.equal(rs.filter((r) => r.status === 201).length, 1);
+    assert.equal(rs.filter((r) => r.status === 409).length, 4);
+    assert.equal((await call("GET", "/api/members?q=T-Insc Corrida")).json.members.length, 1);
+  });
+  it("avisa telefone já cadastrado, recusa e exclui só as analisadas", async () => {
+    await submit(valid({ name: "T-Insc Duplicada", phone: "+5521977776666", accounts: [{ characters: [{ name: "T-Insc-Dup", subclass: "BARBARO" }] }] }));
+    const sub = await find("T-Insc Duplicada");
+    assert.equal(sub.duplicateOf, "T-Insc Maria Silva");
+    assert.equal((await call("DELETE", `/api/submissions/${sub.id}`)).status, 409, "pendente não pode ser excluída");
+    assert.equal((await call("POST", `/api/submissions/${sub.id}/reject`)).status, 200);
+    assert.equal((await call("POST", `/api/submissions/${sub.id}/approve`)).status, 409);
+    assert.equal((await call("GET", "/api/members?q=T-Insc Duplicada")).json.members.length, 0, "recusada não vira membro");
+    assert.equal((await call("DELETE", `/api/submissions/${sub.id}`)).status, 200);
   });
 });
 
