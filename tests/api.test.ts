@@ -228,11 +228,22 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
   });
 
   it("cria item e valida", async () => {
-    assert.equal((await call("POST", "/api/vault/items", { name: "  " })).status, 400);
+    assert.equal((await call("POST", "/api/vault/items", { name: "T-sem-classe" })).status, 400);
     const r = await call("POST", "/api/vault/items", { name: "T-Espada Rúnica", category: "Armas", description: "", classGroup: "GUERREIRO", subclass: "CAVALEIRO" });
     assert.equal(r.status, 201);
     assert.equal(r.json.item.status, "AVAILABLE");
     itemId = r.json.item.id;
+  });
+  it("nome é opcional: vazio gera nome automático pela classe/tipo", async () => {
+    const a = (await call("POST", "/api/vault/items", { classGroup: "GUERREIRO", subclass: "CAVALEIRO", category: "Arma" })).json.item;
+    assert.equal(a.name, "Arma de Guerreiro (Cavaleiro)");
+    const b = (await call("POST", "/api/vault/items", { name: "   ", classGroup: "FEITICEIRO" })).json.item;
+    assert.equal(b.name, "Item de Feiticeiro");
+    // informar nome mantém; editar limpando o nome volta ao automático
+    const c = (await call("POST", "/api/vault/items", { name: "T-Nome Próprio", classGroup: "ARQUEIRO" })).json.item;
+    assert.equal(c.name, "T-Nome Próprio");
+    const d = (await call("PATCH", `/api/vault/items/${c.id}`, { name: "", classGroup: "ARQUEIRO", subclass: "CACADOR", category: "Armadura" })).json.item;
+    assert.equal(d.name, "Armadura de Arqueiro (Caçador)");
   });
   it("classe é obrigatória; subclasse precisa pertencer à classe", async () => {
     const a = await call("POST", "/api/vault/items", { name: "T-SemClasse" });

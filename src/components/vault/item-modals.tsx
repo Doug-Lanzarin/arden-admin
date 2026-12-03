@@ -90,7 +90,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   return (
     <Modal open={open} onClose={onClose} title={item ? "Editar item" : "Novo item"}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Nome do item" error={errors.name}>
+        <Field label="Nome do item (opcional)" error={errors.name} hint="Se ficar vazio, o nome é gerado pela classe e pelo tipo. Ex.: Arma de Guerreiro">
           <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">

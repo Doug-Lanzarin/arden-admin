@@ -44,7 +44,7 @@ export const characterSchema = z.object({
 
 export const itemSchema = z
   .object({
-    name: requiredText("Nome do item", 100),
+    name: optionalText(100), // opcional: vazio gera um nome automático
     category: optionalText(50),
     description: optionalText(1000),
     classGroup: z.enum(CLASS_GROUPS, { error: "Selecione a classe do item" }),
