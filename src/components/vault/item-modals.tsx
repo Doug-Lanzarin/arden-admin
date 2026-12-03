@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
-import { ALLOWED_IMAGE_TYPES, CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, MAX_IMAGE_BYTES, SUBCLASS_LABEL, type ClassGroupValue } from "@/lib/constants";
+import { ALLOWED_IMAGE_TYPES, CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, MAX_IMAGE_BYTES, SUBCLASS_LABEL, type ClassGroupValue } from "@/lib/constants";
 
 /* ---------- Criar / editar item (com upload de imagem) ---------- */
 export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
@@ -16,7 +16,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   onSaved: () => void;
   imageStorage: boolean;
 }) {
-  const [form, setForm] = useState({ name: "", category: "", description: "", classGroup: "" as ClassGroupValue | "", subclass: "" });
+  const [form, setForm] = useState({ name: "", category: "", description: "", level: "", classGroup: "" as ClassGroupValue | "", subclass: "" });
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
@@ -26,7 +26,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
 
   useEffect(() => {
     if (!open) return;
-    setForm({ name: item?.name ?? "", category: item?.category ?? "", description: item?.description ?? "", classGroup: item?.classGroup ?? "", subclass: item?.subclass ?? "" });
+    setForm({ name: item && !item.nameIsAuto ? item.name : "", level: item?.level ? String(item.level) : "", category: item?.category ?? "", description: item?.description ?? "", classGroup: item?.classGroup ?? "", subclass: item?.subclass ?? "" });
     setFile(null);
     setRemoveImage(false);
     setErrors({});
@@ -50,13 +50,19 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.classGroup) return setErrors({ classGroup: "Selecione a classe do item" });
+    const level = Number(form.level);
+    if (!form.classGroup || !form.level.trim() || !Number.isInteger(level) || level < 1 || level > 60) {
+      return setErrors({
+        ...(form.classGroup ? {} : { classGroup: "Selecione a classe do item" }),
+        ...(form.level.trim() && Number.isInteger(level) && level >= 1 && level <= 60 ? {} : { level: "Selecione o level do item" }),
+      });
+    }
     setBusy(true);
     setErrors({});
     try {
       const saved = await request<{ item: ItemDTO }>(item ? `/api/vault/items/${item.id}` : "/api/vault/items", {
         method: item ? "PATCH" : "POST",
-        json: form,
+        json: { ...form, level },
       });
       const id = saved.item.id;
       try {
@@ -88,11 +94,8 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   const shown = preview ?? (removeImage ? null : item?.imageUrl ?? null);
 
   return (
-    <Modal open={open} onClose={onClose} title={item ? "Editar item" : "Novo item"}>
+    <Modal open={open} onClose={onClose} title={item ? "Editar item" : "Novo item"} description={item ? item.name : "O nome é gerado pela classe, subclasse, tipo e level."}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Nome do item (opcional)" error={errors.name} hint="Se ficar vazio, o nome é gerado pela classe e pelo tipo. Ex.: Arma de Guerreiro">
-          <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
-        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Classe" error={errors.classGroup}>
             <Select value={form.classGroup} onChange={(e) => setForm({ ...form, classGroup: e.target.value as ClassGroupValue | "", subclass: "" })} aria-required>
@@ -107,16 +110,24 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
             </Select>
           </Field>
         </div>
-        <Field label="Tipo (opcional)" error={errors.category}>
-          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            <option value="">Sem tipo</option>
-            {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            {/* mantém categorias antigas (texto livre) de itens já cadastrados */}
-            {form.category && !(ITEM_CATEGORIES as readonly string[]).includes(form.category) && (
-              <option value={form.category}>{form.category}</option>
-            )}
-          </Select>
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Tipo (opcional)" error={errors.category}>
+            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <option value="">Sem tipo</option>
+              {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {/* mantém categorias antigas (texto livre) de itens já cadastrados */}
+              {form.category && !(ITEM_CATEGORIES as readonly string[]).includes(form.category) && (
+                <option value={form.category}>{form.category}</option>
+              )}
+            </Select>
+          </Field>
+          <Field label="Level" error={errors.level}>
+            <Select value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })} aria-required>
+              <option value="">Selecione…</option>
+              {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
+          </Field>
+        </div>
         <Field label="Descrição (opcional)" error={errors.description}>
           <Textarea value={form.description} maxLength={1000} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         </Field>

@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { itemSchema } from "@/lib/validation";
 import { itemInclude } from "@/lib/queries";
-import { defaultItemName } from "@/lib/item-name";
+import { resolveItemName } from "@/lib/item-name";
 import { deleteImage } from "@/lib/cloudinary";
 
 type P = { id: string };
@@ -22,7 +22,7 @@ export const PATCH = api<P>(async (req, ctx) => {
   await requireAuth(req);
   const { id } = await ctx.params;
   const data = itemSchema.parse(await readJson(req));
-  const item = await db.vaultItem.update({ where: { id }, data: { ...data, name: defaultItemName(data) }, include: itemInclude });
+  const item = await db.vaultItem.update({ where: { id }, data: { ...data, ...resolveItemName(data) }, include: itemInclude });
   return NextResponse.json({ item });
 });
 

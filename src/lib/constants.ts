@@ -57,3 +57,8 @@ export const SUBCLASS_PARENT: Record<SubclassValue, ClassGroupValue> = {
   WARLOCK: "FEITICEIRO",
   CONJURADOR: "FEITICEIRO",
 };
+
+/** Faixa de level dos itens (1 a 60). */
+export const MIN_LEVEL = 1;
+export const MAX_LEVEL = 60;
+export const LEVELS = Array.from({ length: MAX_LEVEL - MIN_LEVEL + 1 }, (_, i) => MIN_LEVEL + i);

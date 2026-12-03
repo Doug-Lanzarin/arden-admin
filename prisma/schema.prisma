@@ -82,6 +82,9 @@ model VaultItem {
   imagePublicId      String?
   category           String?
   // Classe do item (obrigatória no cadastro; nula só em itens antigos). Subclasse nula = serve para toda a classe.
+  level              Int?
+  // true quando o nome foi gerado pelo sistema (refeito ao editar classe, tipo ou level)
+  nameIsAuto         Boolean            @default(false)
   classGroup         ClassGroup?
   subclass           Subclass?
   description        String?

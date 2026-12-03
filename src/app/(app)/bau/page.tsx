@@ -9,7 +9,7 @@ import { ItemClassBadge, StatusBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { ItemFormModal, LoanModal, ReturnModal } from "@/components/vault/item-modals";
 import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
-import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, SUBCLASS_LABEL, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
+import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
 import { cn, dateTime } from "@/lib/utils";
 
 type Status = "" | "AVAILABLE" | "LOANED";
@@ -43,6 +43,8 @@ export default function VaultPage() {
   const [category, setCategory] = useState("");
   const [classGroup, setClassGroup] = useState<ClassGroupValue | "">("");
   const [subclass, setSubclass] = useState<SubclassValue | "">("");
+  const [levelMin, setLevelMin] = useState("");
+  const [levelMax, setLevelMax] = useState("");
   const [view, setView] = useState<"grid" | "table">("grid");
   const q = useDebounced(search.trim());
 
@@ -52,6 +54,8 @@ export default function VaultPage() {
   if (category) params.set("category", category);
   if (classGroup) params.set("classGroup", classGroup);
   if (subclass) params.set("subclass", subclass);
+  if (levelMin) params.set("levelMin", levelMin);
+  if (levelMax) params.set("levelMax", levelMax);
   const { data, error, loading, reload } = useApi<{ items: ItemDTO[] }>(`/api/vault/items?${params}`);
   const cats = useApi<{ categories: string[] }>("/api/vault/categories");
   const categoryOptions = Array.from(new Set<string>([...ITEM_CATEGORIES, ...(cats.data?.categories ?? [])]));
@@ -121,7 +125,7 @@ export default function VaultPage() {
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((c) => <option key={c} value={c}>{CLASS_LABEL[c]}</option>)}
         </Select>
-        <Select className="w-44" value={subclass} onChange={(e) => setSubclass(e.target.value as SubclassValue | "")} aria-label="Filtrar por subclasse">
+        <Select className="w-52" value={subclass} onChange={(e) => setSubclass(e.target.value as SubclassValue | "")} aria-label="Filtrar por subclasse">
           <option value="">Todas as subclasses</option>
           {(classGroup ? [classGroup] : CLASS_GROUPS).map((c) => (
             <optgroup key={c} label={CLASS_LABEL[c]}>
@@ -129,6 +133,16 @@ export default function VaultPage() {
             </optgroup>
           ))}
         </Select>
+        <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar por level">
+          <Select className="w-32" value={levelMin} onChange={(e) => { const v = e.target.value; setLevelMin(v); if (v && levelMax && Number(levelMax) < Number(v)) setLevelMax(v); }} aria-label="Level mínimo">
+            <option value="">Level de</option>
+            {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
+          </Select>
+          <Select className="w-32" value={levelMax} onChange={(e) => { const v = e.target.value; setLevelMax(v); if (v && levelMin && Number(levelMin) > Number(v)) setLevelMin(v); }} aria-label="Level máximo">
+            <option value="">até</option>
+            {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
+          </Select>
+        </div>
         <Select className="w-44" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por tipo">
           <option value="">Todos os tipos</option>
           {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -141,8 +155,8 @@ export default function VaultPage() {
 
       {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : items.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
-          <Empty icon={<Package className="h-10 w-10" />} title={q || status || category || classGroup || subclass ? "Nenhum item encontrado" : "O baú está vazio"}>
-            {q || status || category || classGroup || subclass ? "Ajuste os filtros para ver outros itens." : "Cadastre o primeiro item do clã."}
+          <Empty icon={<Package className="h-10 w-10" />} title={q || status || category || classGroup || subclass || levelMin || levelMax ? "Nenhum item encontrado" : "O baú está vazio"}>
+            {q || status || category || classGroup || subclass || levelMin || levelMax ? "Ajuste os filtros para ver outros itens." : "Cadastre o primeiro item do clã."}
           </Empty>
         </div>
       ) : view === "grid" ? (
@@ -153,7 +167,9 @@ export default function VaultPage() {
               <div className="flex flex-1 flex-col gap-2 p-3">
                 <div>
                   <h3 className="font-medium leading-tight">{i.name}</h3>
-                  {i.category && <p className="mt-0.5 text-xs text-muted">{i.category}</p>}
+                  {(i.category || (i.level && !i.nameIsAuto)) && (
+                    <p className="mt-0.5 text-xs text-muted">{[i.category, i.level && !i.nameIsAuto ? `Level ${i.level}` : null].filter(Boolean).join(" · ")}</p>
+                  )}
                 </div>
                 <ItemClassBadge item={i} />
                 <StatusBadge status={i.status} />
@@ -165,11 +181,12 @@ export default function VaultPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[920px] text-left text-sm">
             <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Item</th>
                 <th className="px-4 py-3 font-medium">Tipo</th>
+                <th className="px-4 py-3 font-medium">Level</th>
                 <th className="px-4 py-3 font-medium">Classe</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Responsável</th>
@@ -189,6 +206,7 @@ export default function VaultPage() {
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-muted">{i.category ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-muted">{i.level ?? "—"}</td>
                   <td className="px-4 py-2.5"><ItemClassBadge item={i} /></td>
                   <td className="px-4 py-2.5"><StatusBadge status={i.status} /></td>
                   <td className="px-4 py-2.5">{i.currentCharacter ? <Holder item={i} /> : <span className="text-muted">—</span>}</td>

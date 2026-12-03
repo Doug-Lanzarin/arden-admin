@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLASS_GROUPS, SUBCLASSES, SUBCLASS_PARENT } from "./constants";
+import { CLASS_GROUPS, MAX_LEVEL, MIN_LEVEL, SUBCLASSES, SUBCLASS_PARENT } from "./constants";
 
 /** Remove espaços, parênteses e hífens; mantém "+" inicial e dígitos. */
 export function normalizePhone(raw: string): string {
@@ -48,6 +48,10 @@ export const itemSchema = z
     category: optionalText(50),
     description: optionalText(1000),
     classGroup: z.enum(CLASS_GROUPS, { error: "Selecione a classe do item" }),
+    level: z.preprocess(
+      (v) => (typeof v === "string" ? (v.trim() === "" ? undefined : Number(v)) : v),
+      z.number({ error: "Informe o level do item" }).int("O level deve ser um número inteiro").min(MIN_LEVEL, `O level mínimo é ${MIN_LEVEL}`).max(MAX_LEVEL, `O level máximo é ${MAX_LEVEL}`),
+    ),
     // Vazio = o item serve para todas as subclasses da classe.
     subclass: z
       .union([z.enum(SUBCLASSES), z.literal(""), z.null()])
