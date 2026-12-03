@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Subclass {
+  ATIRADOR
+  CACADOR
+  WARLOCK
+  CONJURADOR
+  BARBARO
+  CAVALEIRO
+}
+
+enum ItemStatus {
+  AVAILABLE
+  LOANED
+}
+
+enum TransactionType {
+  LOAN
+  RETURN
+}
+
+model Member {
+  id           String        @id @default(cuid())
+  name         String
+  phone        String
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  characters   Character[]
+  transactions VaultTransaction[]
+}
+
+model Character {
+  id           String        @id @default(cuid())
+  memberId     String
+  name         String
+  subclass     Subclass
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  member       Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  heldItems    VaultItem[]
+  transactions VaultTransaction[]
+
+  @@unique([memberId, name])
+  @@index([memberId])
+}
+
+model VaultItem {
+  id               String        @id @default(cuid())
+  name             String
+  imageUrl         String?
+  imagePublicId    String?
+  category         String?
+  description      String?
+  status           ItemStatus    @default(AVAILABLE)
+  // Estado atual do empréstimo (nulo quando disponível)
+  currentCharacterId String?
+  loanedAt         DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  currentCharacter Character?    @relation(fields: [currentCharacterId], references: [id], onDelete: Restrict)
+  transactions     VaultTransaction[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model VaultTransaction {
+  id          String          @id @default(cuid())
+  itemId      String
+  characterId String
+  memberId    String
+  type        TransactionType
+  notes       String?
+  createdAt   DateTime        @default(now())
+  item        VaultItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  character   Character       @relation(fields: [characterId], references: [id], onDelete: Restrict)
+  member      Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+model Authentication {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+}

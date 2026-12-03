@@ -1,0 +1,139 @@
+# Arden — Painel de Gestão de Clã (Champions of Regnum)
+
+Painel administrativo privado para gerenciar membros, personagens e o baú compartilhado do clã
+(empréstimos, devoluções e histórico). Acesso exclusivamente por **chave de acesso** — sem cadastro público e sem e-mail/senha.
+
+## Arquitetura e decisões
+
+| Camada | Escolha | Por quê |
+|---|---|---|
+| App | **Next.js (App Router) + React + TypeScript** | Frontend e API em um único projeto e um único deploy gratuito (Vercel). Alternativa justificada ao NestJS: menos peças para manter num sistema pequeno. |
+| Banco | **PostgreSQL + Prisma** | Integridade referencial, transações e *check constraints*. Camada gratuita em Neon ou Supabase. |
+| UI | **Tailwind CSS v4 + Radix UI (modais) + componentes próprios no estilo shadcn/ui** | Tema dark de fantasia, responsivo, sem dependências pagas. |
+| Imagens | **Cloudinary** (plano gratuito) | Upload assinado feito pelo servidor via REST (sem SDK). O banco guarda só a URL (e o `public_id`, necessário para apagar/substituir a imagem). |
+| Validação | **zod** | Mesmas regras no servidor; o frontend exibe os erros por campo e valida tipo/tamanho da imagem antes de enviar. |
+
+```
+src/
+  app/(app)/…        páginas autenticadas (dashboard, membros, baú, histórico, configurações)
+  app/login/         tela de login (campo único)
+  app/api/…          Route Handlers (todos exigem sessão)
+  components/        UI reutilizável (ui/, members/, vault/)
+  lib/               auth, sessão, validação, cloudinary, erros
+  proxy.ts           barreira de sessão para páginas e /api
+prisma/              schema e migrations
+scripts/setup.ts     geração única da chave de acesso
+tests/api.test.ts    testes de integração da API
+```
+
+### Segurança
+
+- **Chave de acesso** (`arden_…`, 256 bits aleatórios) gerada **uma única vez** por `npm run setup`, exibida somente naquele terminal. No banco fica apenas o **hash SHA-256** (adequado porque o token tem alta entropia; comparação em tempo constante). Não existe endpoint para gerar ou exibir tokens.
+- **Sessão**: JWT assinado (HS256) em cookie `HttpOnly`, `SameSite=Lax`, `Secure` em produção, com expiração (`SESSION_TTL_HOURS`, padrão 12 h). A sessão é revalidada no banco; se a chave for substituída, as sessões antigas deixam de valer.
+- **Todas** as rotas e páginas exigem sessão (`proxy.ts` + `requireAuth` em cada handler). Mutações com `Origin` de outro site são recusadas (CSRF).
+- Limite de tentativas de login (8 por 15 min por IP). É em memória: em ambiente serverless vale por instância, ou seja, é uma proteção de melhor esforço; a chave de 256 bits já inviabiliza força bruta.
+- Upload: valida tipo, tamanho (5 MB) e os **bytes reais** do arquivo (não confia no Content-Type).
+- Headers de segurança (`X-Frame-Options`, `nosniff`, `noindex`).
+
+### Regras de negócio (garantidas no banco e na API)
+
+- Empréstimo e devolução são **transações** com atualização condicional; 6 empréstimos simultâneos do mesmo item resultam em exatamente 1 sucesso (testado).
+- *Check constraint* no banco: item `LOANED` ⇔ tem personagem e data; `AVAILABLE` ⇔ não tem.
+- O histórico é **imutável**: FKs com `ON DELETE RESTRICT`. Não é possível excluir membro, personagem ou item que tenha movimentações, nem membro/personagem com item emprestado. A mensagem explica o motivo.
+- Telefone é normalizado para o formato internacional (`+5511999998888`) e exibido formatado.
+
+## Rodando localmente
+
+Requisitos: Node 20+ e PostgreSQL 14+ (local ou Neon/Supabase).
+
+```bash
+npm install
+cp .env.example .env     # edite DATABASE_URL, DIRECT_URL e SESSION_SECRET
+```
+
+Gere um `SESSION_SECRET` forte:
+
+```bash
+openssl rand -base64 48
+```
+
+Crie as tabelas e a chave de acesso:
+
+```bash
+npx prisma migrate deploy
+npm run setup
+```
+
+Copie a chave exibida e guarde-a (um gerenciador de senhas é ideal). Ela **não** é mostrada de novo. Depois:
+
+```bash
+npm run dev     # http://localhost:3000
+```
+
+Para o upload de imagens, preencha `CLOUDINARY_*` no `.env` (veja abaixo). Sem isso o sistema funciona normalmente, apenas sem upload (a tela avisa).
+
+### Testes
+
+Os testes de integração criam dados reais, e o histórico é imutável. **Use um banco de teste** e recrie-o a cada execução.
+
+```bash
+# servidor de teste (CLOUDINARY_* pode ter qualquer valor; a API aponta para o mock do teste)
+npm run build
+CLOUDINARY_CLOUD_NAME=x CLOUDINARY_API_KEY=x CLOUDINARY_API_SECRET=x \
+CLOUDINARY_API_BASE=http://127.0.0.1:4010 npm start -- -p 3100
+```
+
+Em outro terminal:
+
+```bash
+TEST_TOKEN=<chave> BASE_URL=http://localhost:3100 npm test
+npm run lint     # checagem de tipos
+```
+
+O teste sobe um mock do Cloudinary na porta 4010, por isso o servidor precisa ser iniciado com `CLOUDINARY_API_BASE` apontando para ele.
+
+## Publicando em produção (gratuito para um clã pequeno)
+
+### 1. Banco — Neon (ou Supabase)
+1. Crie um projeto PostgreSQL em [neon.tech](https://neon.tech).
+2. Copie duas URLs: a **pooled** (`DATABASE_URL`, com `?pgbouncer=true&connect_timeout=15` se usar pooler) e a **direta** (`DIRECT_URL`).
+
+### 2. Imagens — Cloudinary
+1. Crie uma conta gratuita em [cloudinary.com](https://cloudinary.com).
+2. No *Console*, copie `Cloud name`, `API Key` e `API Secret`.
+
+### 3. Deploy — Vercel
+1. Suba o repositório no GitHub e importe na [Vercel](https://vercel.com).
+2. Em *Environment Variables*, defina: `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET` (novo, ≥ 32 caracteres), `SESSION_TTL_HOURS` (opcional), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+3. Faça o deploy. O build roda `prisma generate && next build`.
+
+### 4. Migrations e chave de acesso (do seu computador, uma vez)
+Aponte o `.env` local para o banco de **produção** e execute:
+
+```bash
+npx prisma migrate deploy
+npm run setup
+```
+
+Guarde a chave exibida. Pronto: acesse a URL da Vercel e entre com ela. Depois volte o `.env` local para o banco de desenvolvimento.
+
+> Nunca rode `npm test` contra o banco de produção.
+
+### Perdi a chave. E agora?
+Por desenho, a chave não pode ser exibida nem regenerada pela aplicação. Quem tem acesso ao banco pode remover o registro e gerar outra chave:
+
+```sql
+DELETE FROM "Authentication";
+```
+
+Depois rode `npm run setup` novamente. As sessões abertas são encerradas automaticamente.
+
+### Backups
+O plano gratuito do Neon mantém um histórico de restauração curto. Considere um `pg_dump` periódico:
+`pg_dump "$DIRECT_URL" > backup.sql`.
+
+## Limites e observações
+
+- Cloudinary gratuito: créditos mensais suficientes para centenas de imagens pequenas.
+- `npm audit` aponta avisos apenas na CLI do Prisma (ferramenta de build, não executa em produção).
+- Itens, membros e personagens com histórico não podem ser excluídos (decisão deliberada para preservar o histórico).

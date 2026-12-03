@@ -1,0 +1,255 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, Trash2, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, SUBCLASS_LABEL } from "@/lib/constants";
+
+/* ---------- Criar / editar item (com upload de imagem) ---------- */
+export function ItemFormModal({ item, open, onClose, onSaved, categories, imageStorage }: {
+  item: ItemDTO | null;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  categories: string[];
+  imageStorage: boolean;
+}) {
+  const [form, setForm] = useState({ name: "", category: "", description: "" });
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm({ name: item?.name ?? "", category: item?.category ?? "", description: item?.description ?? "" });
+    setFile(null);
+    setRemoveImage(false);
+    setErrors({});
+  }, [open, item]);
+
+  useEffect(() => {
+    if (!file) return setPreview(null);
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  function pick(f: File | undefined) {
+    if (!f) return;
+    if (!ALLOWED_IMAGE_TYPES.includes(f.type)) return setErrors({ image: "Formato não suportado. Use JPG, PNG, WEBP ou GIF." });
+    if (f.size > MAX_IMAGE_BYTES) return setErrors({ image: "Imagem muito grande (máximo 5 MB)." });
+    setErrors({});
+    setFile(f);
+    setRemoveImage(false);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErrors({});
+    try {
+      const saved = await request<{ item: ItemDTO }>(item ? `/api/vault/items/${item.id}` : "/api/vault/items", {
+        method: item ? "PATCH" : "POST",
+        json: form,
+      });
+      const id = saved.item.id;
+      try {
+        if (file) {
+          const fd = new FormData();
+          fd.set("file", file);
+          await request(`/api/vault/items/${id}/image`, { method: "POST", body: fd });
+        } else if (removeImage && item?.imageUrl) {
+          await request(`/api/vault/items/${id}/image`, { method: "DELETE" });
+        }
+      } catch (imgErr) {
+        // O item já foi salvo; avisa sobre a imagem e mantém a lista atualizada.
+        toast.error(`Item salvo, mas a imagem falhou: ${imgErr instanceof Error ? imgErr.message : "erro"}`);
+        onSaved();
+        onClose();
+        return;
+      }
+      toast.success(item ? "Item atualizado" : "Item cadastrado");
+      onSaved();
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) setErrors(err.fields);
+      else toast.error(err instanceof Error ? err.message : "Erro ao salvar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shown = preview ?? (removeImage ? null : item?.imageUrl ?? null);
+
+  return (
+    <Modal open={open} onClose={onClose} title={item ? "Editar item" : "Novo item"}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Nome do item" error={errors.name}>
+          <Input value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
+        </Field>
+        <Field label="Categoria (opcional)" error={errors.category}>
+          <Input list="item-categories" value={form.category} maxLength={50} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Ex.: Armas, Armaduras, Recursos" />
+          <datalist id="item-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+        </Field>
+        <Field label="Descrição (opcional)" error={errors.description}>
+          <Textarea value={form.description} maxLength={1000} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+
+        <div className="space-y-2">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted">Imagem (opcional)</span>
+          <div className="flex items-center gap-3">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-strong bg-bg/60">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {shown ? <img src={shown} alt="Pré-visualização" className="h-full w-full object-cover" /> : <ImagePlus className="h-6 w-6 text-line-strong" />}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input ref={input} type="file" accept={ALLOWED_IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+              <Button type="button" size="sm" disabled={!imageStorage} onClick={() => input.current?.click()}>
+                <ImagePlus className="h-3.5 w-3.5" /> {shown ? "Substituir" : "Enviar imagem"}
+              </Button>
+              {file && <Button type="button" size="sm" variant="ghost" onClick={() => setFile(null)}><Undo2 className="h-3.5 w-3.5" /> Desfazer</Button>}
+              {!file && item?.imageUrl && !removeImage && (
+                <Button type="button" size="sm" variant="danger" onClick={() => setRemoveImage(true)}><Trash2 className="h-3.5 w-3.5" /> Remover</Button>
+              )}
+              {removeImage && <Button type="button" size="sm" variant="ghost" onClick={() => setRemoveImage(false)}><Undo2 className="h-3.5 w-3.5" /> Manter imagem</Button>}
+            </div>
+          </div>
+          <p className="text-xs text-muted">JPG, PNG, WEBP ou GIF, até 5 MB.</p>
+          {!imageStorage && <p className="text-xs text-gold">Upload indisponível: configure as variáveis CLOUDINARY_* no servidor.</p>}
+          {errors.image && <p className="text-xs text-danger" role="alert">{errors.image}</p>}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" loading={busy}>Salvar</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- Emprestar ---------- */
+export function LoanModal({ item, onClose, onDone }: { item: ItemDTO | null; onClose: () => void; onDone: () => void }) {
+  const { data } = useApi<{ members: MemberDTO[] }>(item ? "/api/members" : null);
+  const [memberId, setMemberId] = useState("");
+  const [characterId, setCharacterId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (item) {
+      setMemberId("");
+      setCharacterId("");
+      setNotes("");
+      setError(null);
+    }
+  }, [item]);
+
+  const members = (data?.members ?? []).filter((m) => m.characters.length > 0);
+  const withoutChars = (data?.members.length ?? 0) - members.length;
+  const characters = members.find((m) => m.id === memberId)?.characters ?? [];
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!item) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await request(`/api/vault/items/${item.id}/loan`, { method: "POST", json: { characterId, notes } });
+      toast.success(`${item.name} emprestado`);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao emprestar");
+      if (err instanceof ApiError && err.status === 409) onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={!!item} onClose={onClose} title="Emprestar item" description={item ? `Quem vai receber “${item.name}”?` : undefined}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Membro">
+          <Select value={memberId} onChange={(e) => { setMemberId(e.target.value); setCharacterId(""); }}>
+            <option value="">{data ? "Selecione o membro…" : "Carregando…"}</option>
+            {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Personagem" hint={memberId ? undefined : "Escolha um membro primeiro"}>
+          <Select value={characterId} onChange={(e) => setCharacterId(e.target.value)} disabled={!memberId}>
+            <option value="">Selecione o personagem…</option>
+            {characters.map((c) => <option key={c.id} value={c.id}>{c.name} — {SUBCLASS_LABEL[c.subclass]}</option>)}
+          </Select>
+        </Field>
+        {withoutChars > 0 && <p className="text-xs text-muted">{withoutChars} membro(s) sem personagens não aparecem na lista.</p>}
+        <Field label="Observações (opcional)">
+          <Textarea value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} className="min-h-16" />
+        </Field>
+        {error && <p className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" loading={busy} disabled={!characterId}>Confirmar empréstimo</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- Devolver ---------- */
+export function ReturnModal({ item, onClose, onDone }: { item: ItemDTO | null; onClose: () => void; onDone: () => void }) {
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (item) {
+      setNotes("");
+      setError(null);
+    }
+  }, [item]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!item) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await request(`/api/vault/items/${item.id}/return`, { method: "POST", json: { notes } });
+      toast.success(`${item.name} devolvido ao baú`);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao devolver");
+      if (err instanceof ApiError && err.status === 409) onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={!!item} onClose={onClose} title="Devolver item">
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-muted">
+          <strong className="text-ink">{item?.name}</strong> está com{" "}
+          <strong className="text-ink">{item?.currentCharacter?.name}</strong> ({item?.currentCharacter?.member.name}). Confirmar a devolução ao baú?
+        </p>
+        <Field label="Observações (opcional)">
+          <Textarea value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} className="min-h-16" />
+        </Field>
+        {error && <p className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" loading={busy}>Devolver item</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

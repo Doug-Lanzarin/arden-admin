@@ -1,0 +1,86 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { LayoutDashboard, Menu, Package, ScrollText, Settings, Shield, Users, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/membros", label: "Membros", icon: Users },
+  { href: "/bau", label: "Baú do Clã", icon: Package },
+  { href: "/historico", label: "Histórico", icon: ScrollText },
+  { href: "/configuracoes", label: "Configurações", icon: Settings },
+];
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+
+  const nav = (
+    <nav className="flex-1 space-y-1 px-3">
+      {NAV.map(({ href, label, icon: Icon }) => {
+        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={() => setOpen(false)}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-3 rounded-md border-l-2 px-3 py-2.5 text-sm transition-colors",
+              active
+                ? "border-gold bg-gold/10 text-gold-strong"
+                : "border-transparent text-muted hover:bg-surface-2 hover:text-ink",
+            )}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  const brand = (
+    <div className="flex items-center gap-3 px-6 py-6">
+      <Shield className="h-7 w-7 text-gold" strokeWidth={1.5} />
+      <div>
+        <div className="font-display text-lg leading-none tracking-[0.2em] text-gold-strong">ARDEN</div>
+        <div className="mt-1 text-[10px] uppercase tracking-widest text-muted">Champions of Regnum</div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop */}
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
+        {brand}
+        {nav}
+      </aside>
+
+      {/* Mobile / tablet */}
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-2">
+          <Shield className="h-5 w-5 text-gold" strokeWidth={1.5} />
+          <span className="font-display tracking-[0.2em] text-gold-strong">ARDEN</span>
+        </div>
+        <button aria-label="Abrir menu" onClick={() => setOpen(true)} className="rounded-md p-2 text-muted hover:bg-surface-2">
+          <Menu className="h-5 w-5" />
+        </button>
+      </header>
+      {open && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="animate-fade absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
+          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-line bg-surface">
+            <button aria-label="Fechar menu" onClick={() => setOpen(false)} className="absolute right-3 top-4 rounded-md p-2 text-muted hover:bg-surface-2">
+              <X className="h-5 w-5" />
+            </button>
+            {brand}
+            {nav}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

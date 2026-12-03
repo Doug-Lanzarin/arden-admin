@@ -1,0 +1,202 @@
+"use client";
+import { useState } from "react";
+import { HandCoins, ImageOff, LayoutGrid, Package, Pencil, Plus, Rows3, Search, Trash2, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/field";
+import { ConfirmModal, Modal } from "@/components/ui/modal";
+import { StatusBadge } from "@/components/ui/badges";
+import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
+import { ItemFormModal, LoanModal, ReturnModal } from "@/components/vault/item-modals";
+import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
+import { cn, dateTime } from "@/lib/utils";
+
+type Status = "" | "AVAILABLE" | "LOANED";
+
+function Thumb({ item, className, onClick }: { item: ItemDTO; className?: string; onClick?: () => void }) {
+  return (
+    <div className={cn("flex items-center justify-center overflow-hidden bg-bg/70", className)}>
+      {item.imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={item.imageUrl} alt={item.name} loading="lazy" onClick={onClick} className={cn("h-full w-full object-cover", onClick && "cursor-zoom-in")} />
+      ) : (
+        <ImageOff className="h-6 w-6 text-line-strong" aria-label="Sem imagem" />
+      )}
+    </div>
+  );
+}
+
+function Holder({ item }: { item: ItemDTO }) {
+  if (!item.currentCharacter) return null;
+  return (
+    <div className="text-xs text-muted">
+      <span className="text-gold-strong">{item.currentCharacter.name}</span> · {item.currentCharacter.member.name}
+      {item.loanedAt && <div>desde {dateTime(item.loanedAt)}</div>}
+    </div>
+  );
+}
+
+export default function VaultPage() {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<Status>("");
+  const [category, setCategory] = useState("");
+  const [view, setView] = useState<"grid" | "table">("grid");
+  const q = useDebounced(search.trim());
+
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (status) params.set("status", status);
+  if (category) params.set("category", category);
+  const { data, error, loading, reload } = useApi<{ items: ItemDTO[] }>(`/api/vault/items?${params}`);
+  const cats = useApi<{ categories: string[] }>("/api/vault/categories");
+  const settings = useApi<{ imageStorage: boolean }>("/api/settings");
+
+  const [form, setForm] = useState<{ open: boolean; item: ItemDTO | null }>({ open: false, item: null });
+  const [loan, setLoan] = useState<ItemDTO | null>(null);
+  const [ret, setRet] = useState<ItemDTO | null>(null);
+  const [del, setDel] = useState<ItemDTO | null>(null);
+  const [delError, setDelError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState<ItemDTO | null>(null);
+
+  const refresh = () => { reload(); cats.reload(); };
+
+  async function remove() {
+    if (!del) return;
+    setBusy(true);
+    setDelError(null);
+    try {
+      await request(`/api/vault/items/${del.id}`, { method: "DELETE" });
+      toast.success("Item excluído");
+      setDel(null);
+      refresh();
+    } catch (e) {
+      setDelError(e instanceof Error ? e.message : "Erro ao excluir");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const items = data?.items ?? [];
+  const actions = (i: ItemDTO) => (
+    <>
+      {i.status === "AVAILABLE" ? (
+        <Button size="sm" variant="primary" onClick={() => setLoan(i)}><HandCoins className="h-3.5 w-3.5" /> Emprestar</Button>
+      ) : (
+        <Button size="sm" onClick={() => setRet(i)}><Undo2 className="h-3.5 w-3.5" /> Devolver item</Button>
+      )}
+      <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ open: true, item: i })}><Pencil className="h-3.5 w-3.5" /></Button>
+      <Button size="icon" variant="ghost" aria-label={`Excluir ${i.name}`} onClick={() => { setDelError(null); setDel(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+    </>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Baú do Clã"
+        subtitle="Equipamentos, armas e recursos do clã"
+        actions={<Button variant="primary" onClick={() => setForm({ open: true, item: null })}><Plus className="h-4 w-4" /> Novo item</Button>}
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-52 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
+          <Input className="pl-9" placeholder="Buscar item…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar item" />
+        </div>
+        <div className="flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Filtrar por status">
+          {([["", "Todos"], ["AVAILABLE", "Disponíveis"], ["LOANED", "Emprestados"]] as const).map(([v, l]) => (
+            <button key={v} onClick={() => setStatus(v)} aria-pressed={status === v}
+              className={cn("rounded px-3 py-1.5 text-xs transition-colors", status === v ? "bg-gold/15 text-gold-strong" : "text-muted hover:text-ink")}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <Select className="w-44" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por categoria">
+          <option value="">Todas as categorias</option>
+          {cats.data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+        <div className="ml-auto flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
+          <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-gold/15 text-gold-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
+          <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-gold/15 text-gold-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
+        </div>
+      </div>
+
+      {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : items.length === 0 ? (
+        <div className="rounded-lg border border-line bg-surface">
+          <Empty icon={<Package className="h-10 w-10" />} title={q || status || category ? "Nenhum item encontrado" : "O baú está vazio"}>
+            {q || status || category ? "Ajuste os filtros para ver outros itens." : "Cadastre o primeiro item do clã."}
+          </Empty>
+        </div>
+      ) : view === "grid" ? (
+        <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {items.map((i) => (
+            <article key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
+              <Thumb item={i} className="aspect-[4/3] sm:aspect-square" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
+              <div className="flex flex-1 flex-col gap-2 p-3">
+                <div>
+                  <h3 className="font-medium leading-tight">{i.name}</h3>
+                  {i.category && <p className="mt-0.5 text-xs text-muted">{i.category}</p>}
+                </div>
+                <StatusBadge status={i.status} />
+                <Holder item={i} />
+                <div className="mt-auto flex items-center gap-1 pt-2">{actions(i)}</div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">Item</th>
+                <th className="px-4 py-3 font-medium">Categoria</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Responsável</th>
+                <th className="px-4 py-3 text-right font-medium">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {items.map((i) => (
+                <tr key={i.id} className="hover:bg-surface-2/50">
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <Thumb item={i} className="h-10 w-10 shrink-0 rounded border border-line" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
+                      <div>
+                        <div className="font-medium">{i.name}</div>
+                        {i.description && <div className="line-clamp-1 max-w-xs text-xs text-muted">{i.description}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5 text-muted">{i.category ?? "—"}</td>
+                  <td className="px-4 py-2.5"><StatusBadge status={i.status} /></td>
+                  <td className="px-4 py-2.5">{i.currentCharacter ? <Holder item={i} /> : <span className="text-muted">—</span>}</td>
+                  <td className="px-4 py-2.5"><div className="flex items-center justify-end gap-1">{actions(i)}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} categories={cats.data?.categories ?? []} imageStorage={settings.data?.imageStorage ?? false} />
+      <LoanModal item={loan} onClose={() => setLoan(null)} onDone={refresh} />
+      <ReturnModal item={ret} onClose={() => setRet(null)} onDone={refresh} />
+      <ConfirmModal
+        open={!!del}
+        onClose={() => setDel(null)}
+        onConfirm={remove}
+        title="Excluir item"
+        description={<>Excluir <strong className="text-ink">{del?.name}</strong>? Itens com histórico de movimentações não podem ser excluídos.</>}
+        confirmLabel="Excluir"
+        danger
+        loading={busy}
+        error={delError}
+      />
+      <Modal open={!!zoom} onClose={() => setZoom(null)} title={zoom?.name ?? ""} wide>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {zoom?.imageUrl && <img src={zoom.imageUrl} alt={zoom.name} className="mx-auto max-h-[70dvh] rounded-md" />}
+      </Modal>
+    </>
+  );
+}

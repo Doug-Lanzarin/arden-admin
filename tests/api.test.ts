@@ -1,0 +1,255 @@
+/**
+ * Testes de integração: rodam contra um servidor Next já iniciado.
+ *   TEST_TOKEN=<chave> BASE_URL=http://localhost:3000 npm test
+ * O servidor deve ter sido iniciado com CLOUDINARY_API_BASE=http://127.0.0.1:4010
+ * (o teste sobe um mock do Cloudinary nessa porta) e CLOUDINARY_* preenchidos com qualquer valor.
+ * ATENÇÃO: cria dados com prefixo "T-" que não podem ser removidos (o histórico é imutável).
+ * Rode apenas contra um banco de TESTE, e recrie-o antes de cada execução.
+ */
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3100";
+const TOKEN = process.env.TEST_TOKEN ?? "";
+let cookie = "";
+
+async function call(method: string, path: string, body?: unknown, opts: { auth?: boolean; form?: FormData } = {}) {
+  const headers: Record<string, string> = {};
+  if (opts.auth !== false && cookie) headers.cookie = cookie;
+  let payload: BodyInit | undefined;
+  if (opts.form) payload = opts.form;
+  else if (body !== undefined) {
+    headers["content-type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(BASE + path, { method, headers, body: payload, redirect: "manual" });
+  const text = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch {}
+  return { status: res.status, json, headers: res.headers };
+}
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+let mock: http.Server;
+const destroyed: string[] = [];
+
+before(async () => {
+  assert.ok(TOKEN, "defina TEST_TOKEN");
+  mock = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url?.endsWith("/image/upload")) {
+        res.end(JSON.stringify({ secure_url: `https://res.cloudinary.com/x/image/upload/${Date.now()}.png`, public_id: `pid-${Date.now()}` }));
+      } else {
+        const m = /name="public_id"\r\n\r\n([^\r]+)/.exec(body);
+        if (m) destroyed.push(m[1]);
+        res.end(JSON.stringify({ result: "ok" }));
+      }
+    });
+  }).listen(4010);
+});
+after(() => {
+  mock.close();
+});
+
+describe("autenticação", () => {
+  it("bloqueia API sem sessão", async () => {
+    for (const p of ["/api/members", "/api/dashboard", "/api/vault/items", "/api/vault/transactions"]) {
+      assert.equal((await call("GET", p, undefined, { auth: false })).status, 401, p);
+    }
+    assert.equal((await call("POST", "/api/members", { name: "x" }, { auth: false })).status, 401);
+  });
+  it("redireciona páginas para /login", async () => {
+    const r = await call("GET", "/", undefined, { auth: false });
+    assert.equal(r.status, 307);
+    assert.match(r.headers.get("location") ?? "", /\/login$/);
+  });
+  it("rejeita chave inválida", async () => {
+    assert.equal((await call("POST", "/api/auth/login", { token: "arden_errado" }, { auth: false })).status, 401);
+    assert.equal((await call("POST", "/api/auth/login", {}, { auth: false })).status, 400);
+  });
+  it("aceita a chave correta e define cookie seguro", async () => {
+    const r = await call("POST", "/api/auth/login", { token: TOKEN }, { auth: false });
+    assert.equal(r.status, 200);
+    const set = r.headers.get("set-cookie") ?? "";
+    assert.match(set, /HttpOnly/i);
+    assert.match(set, /SameSite=lax/i);
+    assert.match(set, /Max-Age=\d+/i);
+    cookie = set.split(";")[0];
+  });
+  it("rejeita mutação com Origin de outro site", async () => {
+    const res = await fetch(BASE + "/api/members", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ name: "T-x", phone: "+5511999998888" }),
+    });
+    assert.equal(res.status, 403);
+  });
+  it("rejeita cookie adulterado", async () => {
+    const r = await fetch(BASE + "/api/members", { headers: { cookie: cookie.slice(0, -3) + "abc" } });
+    assert.equal(r.status, 401);
+  });
+});
+
+describe("membros e personagens", () => {
+  let memberId = "";
+  let charId = "";
+  it("valida campos", async () => {
+    const r = await call("POST", "/api/members", { name: "", phone: "123" });
+    assert.equal(r.status, 400);
+    assert.ok(r.json.fields.name && r.json.fields.phone);
+  });
+  it("cria membro com telefone normalizado", async () => {
+    const r = await call("POST", "/api/members", { name: "T-Aragorn", phone: "+55 (11) 99999-8888", notes: "" });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.member.phone, "+5511999998888");
+    assert.equal(r.json.member.notes, null);
+    memberId = r.json.member.id;
+  });
+  it("cria personagens e rejeita subclasse inválida/duplicado", async () => {
+    const a = await call("POST", `/api/members/${memberId}/characters`, { name: "T-Strider", subclass: "CACADOR" });
+    assert.equal(a.status, 201);
+    charId = a.json.character.id;
+    assert.equal((await call("POST", `/api/members/${memberId}/characters`, { name: "T-Bad", subclass: "MAGO" })).status, 400);
+    assert.equal((await call("POST", `/api/members/${memberId}/characters`, { name: "T-Strider", subclass: "BARBARO" })).status, 409);
+    assert.equal((await call("POST", `/api/members/${memberId}/characters`, { name: "T-Boromir", subclass: "CAVALEIRO" })).status, 201);
+  });
+  it("pesquisa por membro e por personagem", async () => {
+    assert.equal((await call("GET", "/api/members?q=aragorn")).json.members.length, 1);
+    const r = await call("GET", "/api/members?q=strider");
+    assert.equal(r.json.members[0].id, memberId);
+    assert.equal(r.json.members[0].characters.length, 2);
+    assert.equal((await call("GET", "/api/members?q=zzzz-nada")).json.members.length, 0);
+  });
+  it("edita membro e personagem", async () => {
+    const m = await call("PATCH", `/api/members/${memberId}`, { name: "T-Aragorn II", phone: "+5511999998888", notes: "líder" });
+    assert.equal(m.json.member.name, "T-Aragorn II");
+    const c = await call("PATCH", `/api/characters/${charId}`, { name: "T-Strider", subclass: "ATIRADOR" });
+    assert.equal(c.json.character.subclass, "ATIRADOR");
+  });
+  it("membro sem histórico pode ser excluído (com personagens)", async () => {
+    const m = await call("POST", "/api/members", { name: "T-Temp", phone: "+5511988887777" });
+    await call("POST", `/api/members/${m.json.member.id}/characters`, { name: "T-TempChar", subclass: "WARLOCK" });
+    assert.equal((await call("DELETE", `/api/members/${m.json.member.id}`)).status, 200);
+    assert.equal((await call("GET", `/api/members/${m.json.member.id}`)).status, 404);
+  });
+});
+
+describe("baú: itens, empréstimo, devolução, histórico", () => {
+  let memberId = "", charId = "", otherCharId = "", itemId = "";
+  before(async () => {
+    const m = (await call("GET", "/api/members?q=T-Aragorn")).json.members[0];
+    memberId = m.id;
+    charId = m.characters.find((c: any) => c.name === "T-Strider").id;
+    otherCharId = m.characters.find((c: any) => c.name === "T-Boromir").id;
+  });
+
+  it("cria item e valida", async () => {
+    assert.equal((await call("POST", "/api/vault/items", { name: "  " })).status, 400);
+    const r = await call("POST", "/api/vault/items", { name: "T-Espada Rúnica", category: "Armas", description: "" });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.item.status, "AVAILABLE");
+    itemId = r.json.item.id;
+  });
+  it("upload: valida tamanho, tipo e conteúdo", async () => {
+    const mk = (bytes: Uint8Array, type: string, name = "a.png") => {
+      const f = new FormData();
+      f.set("file", new File([bytes as BlobPart], name, { type }));
+      return f;
+    };
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: mk(PNG, "text/plain") })).status, 415);
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: mk(new Uint8Array(32), "image/png") })).status, 415);
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: mk(new Uint8Array(5 * 1024 * 1024 + 1), "image/png") })).status, 413);
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: new FormData() })).status, 400);
+  });
+  it("upload válido, substituição e remoção", async () => {
+    const f = () => { const x = new FormData(); x.set("file", new File([PNG as BlobPart], "a.png", { type: "image/png" })); return x; };
+    const a = await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: f() });
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    assert.match(a.json.item.imageUrl, /^https:\/\/res\.cloudinary\.com\//);
+    await new Promise((r) => setTimeout(r, 5));
+    const b = await call("POST", `/api/vault/items/${itemId}/image`, undefined, { form: f() });
+    assert.notEqual(b.json.item.imageUrl, a.json.item.imageUrl);
+    assert.equal(destroyed.length, 1, "imagem anterior removida do Cloudinary");
+    const c = await call("DELETE", `/api/vault/items/${itemId}/image`);
+    assert.equal(c.json.item.imageUrl, null);
+    assert.equal(destroyed.length, 2);
+  });
+  it("empréstimo exige personagem válido", async () => {
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/loan`, {})).status, 400);
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/loan`, { characterId: "nao-existe" })).status, 404);
+  });
+  it("empresta; segundo empréstimo e concorrência são bloqueados", async () => {
+    const a = await call("POST", `/api/vault/items/${itemId}/loan`, { characterId: charId, notes: "para a guerra" });
+    assert.equal(a.status, 200);
+    assert.equal(a.json.item.status, "LOANED");
+    assert.equal(a.json.item.currentCharacter.name, "T-Strider");
+    assert.equal(a.json.item.currentCharacter.member.name, "T-Aragorn II");
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/loan`, { characterId: otherCharId })).status, 409);
+
+    // concorrência: 6 empréstimos simultâneos de um item novo => exatamente 1 sucesso
+    const it2 = (await call("POST", "/api/vault/items", { name: "T-Escudo" })).json.item.id;
+    const rs = await Promise.all(Array.from({ length: 6 }, () => call("POST", `/api/vault/items/${it2}/loan`, { characterId: otherCharId })));
+    assert.equal(rs.filter((r) => r.status === 200).length, 1);
+    assert.equal(rs.filter((r) => r.status === 409).length, 5);
+    const tx = (await call("GET", "/api/vault/transactions?q=T-Escudo")).json;
+    assert.equal(tx.total, 1, "somente 1 registro no histórico");
+    await call("POST", `/api/vault/items/${it2}/return`, {});
+  });
+  it("bloqueia exclusões com empréstimo ativo", async () => {
+    assert.equal((await call("DELETE", `/api/members/${memberId}`)).status, 409);
+    assert.equal((await call("DELETE", `/api/characters/${charId}`)).status, 409);
+    assert.equal((await call("DELETE", `/api/vault/items/${itemId}`)).status, 409);
+  });
+  it("filtros do baú", async () => {
+    const loaned = (await call("GET", "/api/vault/items?status=LOANED&q=T-")).json.items;
+    assert.ok(loaned.some((i: any) => i.id === itemId));
+    const avail = (await call("GET", "/api/vault/items?status=AVAILABLE&q=T-")).json.items;
+    assert.ok(!avail.some((i: any) => i.id === itemId));
+    assert.ok((await call("GET", "/api/vault/items?category=Armas&q=T-")).json.items.length >= 1);
+    assert.ok((await call("GET", "/api/vault/categories")).json.categories.includes("Armas"));
+  });
+  it("devolve; devolver de novo falha; histórico preservado", async () => {
+    const r = await call("POST", `/api/vault/items/${itemId}/return`, { notes: "ok" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.item.status, "AVAILABLE");
+    assert.equal(r.json.item.currentCharacter, null);
+    assert.equal((await call("POST", `/api/vault/items/${itemId}/return`, {})).status, 409);
+    const h = (await call("GET", "/api/vault/transactions?q=T-Espada")).json;
+    assert.deepEqual(h.transactions.map((t: any) => t.type), ["RETURN", "LOAN"]);
+    assert.equal(h.transactions[1].notes, "para a guerra");
+    assert.equal(h.transactions[0].member.name, "T-Aragorn II");
+    assert.equal((await call("GET", "/api/vault/transactions?type=LOAN&q=T-Espada")).json.total, 1);
+  });
+  it("histórico impede excluir item, personagem e membro", async () => {
+    assert.equal((await call("DELETE", `/api/vault/items/${itemId}`)).status, 409);
+    assert.equal((await call("DELETE", `/api/characters/${charId}`)).status, 409);
+    assert.equal((await call("DELETE", `/api/members/${memberId}`)).status, 409);
+    // personagem sem histórico pode ser removido
+    const c = (await call("POST", `/api/members/${memberId}/characters`, { name: "T-Descartavel", subclass: "BARBARO" })).json.character;
+    assert.equal((await call("DELETE", `/api/characters/${c.id}`)).status, 200);
+  });
+  it("item sem histórico pode ser excluído", async () => {
+    const i = (await call("POST", "/api/vault/items", { name: "T-Lixo" })).json.item;
+    assert.equal((await call("DELETE", `/api/vault/items/${i.id}`)).status, 200);
+  });
+  it("dashboard reflete os números", async () => {
+    const d = (await call("GET", "/api/dashboard")).json;
+    const items = (await call("GET", "/api/vault/items")).json.items;
+    assert.equal(d.items, items.length);
+    assert.equal(d.loaned, items.filter((i: any) => i.status === "LOANED").length);
+    assert.equal(d.available + d.loaned, d.items);
+    assert.ok(d.members >= 1 && d.characters >= 2 && d.recent.length > 0);
+  });
+});
+
+describe("logout", () => {
+  it("encerra a sessão", async () => {
+    const r = await call("POST", "/api/auth/logout");
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("set-cookie") ?? "", /arden_session=;/);
+  });
+});
