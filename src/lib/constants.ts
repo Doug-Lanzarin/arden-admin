@@ -31,4 +31,4 @@ export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "im
 export const SESSION_COOKIE = "arden_session";
 
 /** Tipos de item selecionáveis no cadastro. Categorias antigas (texto livre) continuam válidas. */
-export const ITEM_CATEGORIES = ["Arma", "Armadura"] as const;
+export const ITEM_CATEGORIES = ["Arma", "Armadura", "Outro"] as const;
