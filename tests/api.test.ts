@@ -557,7 +557,7 @@ describe("link público de item", () => {
 describe("pedidos de empréstimo públicos", () => {
   let n = 0;
   const hdr = () => ({ "x-forwarded-for": `10.2.0.${++n}` });
-  const pub = (body: unknown, h = hdr()) => call("POST", "/api/public/loan-requests", body, { auth: false, headers: h });
+  const pub = (body: any, h = hdr()) => call("POST", "/api/public/loan-requests", { phone: "+5511955556666", ...body }, { auth: false, headers: h });
   const pendingReqs = async () => (await call("GET", "/api/loan-requests?status=PENDING")).json.requests as any[];
   let m: any, ch: any, item: any, item2: any;
 
@@ -582,6 +582,8 @@ describe("pedidos de empréstimo públicos", () => {
     assert.equal((await pub({ itemId: "nao-existe", characterName: "T-LR-Heroi" })).status, 404);
     assert.equal((await pub({ itemId: item.id, characterName: "" })).status, 400);
     assert.equal((await pub({ characterName: "T-LR-Heroi" })).status, 400);
+    assert.equal((await pub({ itemId: item.id, characterName: "T-LR-Heroi", phone: "" })).status, 400, "telefone obrigatório");
+    assert.equal((await pub({ itemId: item.id, characterName: "T-LR-Heroi", phone: "12" })).status, 400);
   });
   it("pedido NÃO empresta: fica pendente e aceita nome sem diferenciar maiúsculas", async () => {
     const r = await pub({ itemId: item.id, characterName: "t-lr-heroi", notes: "preciso para a guerra" });
@@ -593,8 +595,12 @@ describe("pedidos de empréstimo públicos", () => {
     const req = (await pendingReqs()).find((x) => x.itemId === item.id);
     assert.ok(req);
     assert.equal(req.matches.length, 1);
+    assert.equal(req.phone, "+5511955556666");
     assert.equal(req.matches[0].id, ch.id);
     assert.ok((await call("GET", "/api/loan-requests/pending-count")).json.pending >= 1);
+    const dash = (await call("GET", "/api/dashboard")).json;
+    assert.ok(dash.pendingLoanRequests >= 1);
+    assert.equal(typeof dash.pendingSubmissions, "number");
   });
   it("honeypot descarta e limite por IP responde 429", async () => {
     const before = (await pendingReqs()).length;

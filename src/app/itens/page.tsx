@@ -22,6 +22,7 @@ type PublicItem = {
 
 function RequestModal({ item, codeRequired, onClose }: { item: PublicItem | null; codeRequired: boolean; onClose: () => void }) {
   const [characterName, setCharacterName] = useState("");
+  const [phone, setPhone] = useState("+55 ");
   const [notes, setNotes] = useState("");
   const [code, setCode] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
@@ -44,13 +45,14 @@ function RequestModal({ item, codeRequired, onClose }: { item: PublicItem | null
     if (!item) return;
     const local: Record<string, string> = {};
     if (!characterName.trim()) local.characterName = "Informe o nome exato do personagem";
+    if (phone.replace(/\D/g, "").length <= 2) local.phone = "Informe seu telefone";
     if (codeRequired && !code.trim()) local.code = "Informe o código do clã";
     setErrors(local);
     setFormError(null);
     if (Object.keys(local).length) return;
     setBusy(true);
     try {
-      await request("/api/public/loan-requests", { method: "POST", json: { itemId: item.id, characterName, notes, code, website } });
+      await request("/api/public/loan-requests", { method: "POST", json: { itemId: item.id, characterName, phone, notes, code, website } });
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -73,6 +75,9 @@ function RequestModal({ item, codeRequired, onClose }: { item: PublicItem | null
           <p className="text-sm text-ink">{item?.name}</p>
           <Field label="Nome exato do personagem" error={errors.characterName} hint="Como está no jogo, o personagem que vai usar o item">
             <Input value={characterName} maxLength={60} autoComplete="off" onChange={(e) => setCharacterName(e.target.value)} />
+          </Field>
+          <Field label="Telefone / WhatsApp" error={errors.phone} hint="Com código do país e DDD. Ex.: +55 11 99999-8888">
+            <Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+55 11 99999-8888" />
           </Field>
           <Field label="Observação (opcional)">
             <Textarea value={notes} maxLength={300} onChange={(e) => setNotes(e.target.value)} className="min-h-16" />

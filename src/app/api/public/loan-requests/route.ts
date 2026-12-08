@@ -55,6 +55,6 @@ export const POST = api(async (req) => {
   });
   if (dup) throw conflict("Você já pediu este item. Aguarde a resposta da liderança.");
 
-  await db.loanRequest.create({ data: { itemId: data.itemId, characterName: data.characterName, notes: data.notes } });
+  await db.loanRequest.create({ data: { itemId: data.itemId, characterName: data.characterName, phone: data.phone, notes: data.notes } });
   return NextResponse.json({ ok: true }, { status: 201 });
 });

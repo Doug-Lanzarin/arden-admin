@@ -117,6 +117,7 @@ export const submissionEditSchema = submissionSchema.pick({ name: true, phone: t
 export const loanRequestSchema = z.object({
   itemId: requiredText("Item", 60),
   characterName: requiredText("Nome do personagem", 60),
+  phone,
   notes: optionalText(300),
   code: z.string().max(100).optional(),
   website: z.string().max(200).optional(),

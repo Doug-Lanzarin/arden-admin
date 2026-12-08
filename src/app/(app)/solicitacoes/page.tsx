@@ -8,13 +8,14 @@ import { ConfirmModal } from "@/components/ui/modal";
 import { SubclassBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { request, useApi, type Subclass } from "@/lib/client";
-import { cn, dateTime } from "@/lib/utils";
+import { cn, dateTime, formatPhone } from "@/lib/utils";
 
 type Status = "PENDING" | "APPROVED" | "REJECTED";
 type Match = { id: string; name: string; subclass: Subclass; account: { number: number }; member: { name: string } };
 type LoanReq = {
   id: string;
   characterName: string;
+  phone: string | null;
   notes: string | null;
   status: Status;
   createdAt: string;
@@ -99,6 +100,7 @@ export default function LoanRequestsPage() {
                     <div className="min-w-0">
                       <h2 className="font-medium">{r.item.name}</h2>
                       <p className="text-sm text-muted">Personagem pedido: <strong className="text-ink">{r.characterName}</strong></p>
+                      {r.phone && <p className="text-sm text-muted">Telefone: <strong className="text-ink">{formatPhone(r.phone)}</strong></p>}
                       {r.notes && <p className="mt-0.5 text-sm text-muted">“{r.notes}”</p>}
                       <p className="mt-0.5 text-xs text-muted">Enviado em {dateTime(r.createdAt)}</p>
                     </div>

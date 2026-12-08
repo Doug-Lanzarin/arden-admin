@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, Gamepad2, Package, PackageCheck, PackageOpen, ScrollText, Swords, Users } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, Gamepad2, HandCoins, Package, PackageCheck, PackageOpen, ScrollText, Swords, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader, ErrorState, Loading, Empty } from "@/components/ui/states";
 import { useApi } from "@/lib/client";
@@ -13,16 +13,20 @@ type Dashboard = {
   items: number;
   available: number;
   loaned: number;
+  pendingSubmissions: number;
+  pendingLoanRequests: number;
   recent: { id: string; type: "LOAN" | "RETURN"; createdAt: string; itemName: string; characterName: string; memberName: string }[];
 };
 
-function Stat({ icon, label, value, accent }: { icon: ReactNode; label: string; value: number; accent?: string }) {
+function Stat({ icon, label, value, accent, href }: { icon: ReactNode; label: string; value: number; accent?: string; href?: string }) {
+  const box = "block rounded-lg border border-line bg-surface p-4" + (href ? " transition-colors hover:border-accent/60" : "");
+  const Wrapper = ({ children }: { children: ReactNode }) => (href ? <Link href={href} className={box}>{children}</Link> : <div className={box}>{children}</div>);
   return (
-    <div className="rounded-lg border border-line bg-surface p-4">
+    <Wrapper>
       <div className={`mb-3 ${accent ?? "text-accent"}`}>{icon}</div>
       <div className="font-display text-3xl text-ink">{value}</div>
       <div className="mt-1 text-xs uppercase tracking-wider text-muted">{label}</div>
-    </div>
+    </Wrapper>
   );
 }
 
@@ -34,13 +38,15 @@ export default function DashboardPage() {
       <PageHeader title="Dashboard" subtitle="Visão geral do clã" />
       {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : data && (
         <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
             <Stat icon={<Users className="h-5 w-5" />} label="Membros" value={data.members} />
             <Stat icon={<Gamepad2 className="h-5 w-5" />} label="Contas" value={data.accounts} />
             <Stat icon={<Swords className="h-5 w-5" />} label="Personagens" value={data.characters} />
             <Stat icon={<Package className="h-5 w-5" />} label="Itens no baú" value={data.items} />
             <Stat icon={<PackageCheck className="h-5 w-5" />} label="Disponíveis" value={data.available} accent="text-ok" />
             <Stat icon={<PackageOpen className="h-5 w-5" />} label="Emprestados" value={data.loaned} accent="text-loan" />
+            <Stat icon={<ClipboardList className="h-5 w-5" />} label="Inscrições pendentes" value={data.pendingSubmissions} accent={data.pendingSubmissions ? "text-loan" : undefined} href="/inscricoes" />
+            <Stat icon={<HandCoins className="h-5 w-5" />} label="Pedidos pendentes" value={data.pendingLoanRequests} accent={data.pendingLoanRequests ? "text-loan" : undefined} href="/solicitacoes" />
           </div>
 
           <section>

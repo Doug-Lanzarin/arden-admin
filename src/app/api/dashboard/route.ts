@@ -5,12 +5,14 @@ import { db } from "@/lib/db";
 
 export const GET = api(async (req) => {
   await requireAuth(req);
-  const [members, accounts, characters, items, loaned, recent] = await Promise.all([
+  const [members, accounts, characters, items, loaned, pendingSubmissions, pendingLoanRequests, recent] = await Promise.all([
     db.member.count(),
     db.account.count(),
     db.character.count(),
     db.vaultItem.count(),
     db.vaultItem.count({ where: { status: "LOANED" } }),
+    db.submission.count({ where: { status: "PENDING" } }),
+    db.loanRequest.count({ where: { status: "PENDING" } }),
     db.vaultTransaction.findMany({
       take: 5,
       orderBy: { createdAt: "desc" },
@@ -24,6 +26,8 @@ export const GET = api(async (req) => {
     items,
     available: items - loaned,
     loaned,
+    pendingSubmissions,
+    pendingLoanRequests,
     recent: recent.map((t) => ({
       id: t.id,
       type: t.type,

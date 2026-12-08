@@ -154,6 +154,8 @@ model LoanRequest {
   itemId        String
   // Nome do personagem exatamente como digitado (conferido no envio e de novo na aprovação)
   characterName String
+  // Telefone de contato de quem pediu (nulo só em pedidos antigos)
+  phone         String?
   notes         String?
   status        SubmissionStatus @default(PENDING)
   createdAt     DateTime         @default(now())
