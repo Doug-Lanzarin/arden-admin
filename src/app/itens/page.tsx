@@ -1,0 +1,173 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, HandCoins, ImageOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { ItemClassBadge } from "@/components/ui/badges";
+import { Empty, ErrorState, Loading } from "@/components/ui/states";
+import { ApiError, request, useApi } from "@/lib/client";
+import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
+
+type PublicItem = {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  category: string | null;
+  level: number | null;
+  classGroup: ClassGroupValue | null;
+  subclass: SubclassValue | null;
+  description: string | null;
+};
+
+function RequestModal({ item, codeRequired, onClose }: { item: PublicItem | null; codeRequired: boolean; onClose: () => void }) {
+  const [characterName, setCharacterName] = useState("");
+  const [notes, setNotes] = useState("");
+  const [code, setCode] = useState("");
+  const [website, setWebsite] = useState(""); // honeypot
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (item) {
+      setNotes("");
+      setErrors({});
+      setFormError(null);
+      setDone(false);
+    }
+  }, [item]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!item) return;
+    const local: Record<string, string> = {};
+    if (!characterName.trim()) local.characterName = "Informe o nome exato do personagem";
+    if (codeRequired && !code.trim()) local.code = "Informe o código do clã";
+    setErrors(local);
+    setFormError(null);
+    if (Object.keys(local).length) return;
+    setBusy(true);
+    try {
+      await request("/api/public/loan-requests", { method: "POST", json: { itemId: item.id, characterName, notes, code, website } });
+      setDone(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) setErrors(err.fields);
+      setFormError(err instanceof Error ? err.message : "Erro ao enviar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={!!item} onClose={onClose} title="Pedir emprestado" description="A liderança analisa o pedido e entra em contato. O item só é emprestado após a aprovação.">
+      {done ? (
+        <div className="space-y-4 text-center">
+          <CheckCircle2 className="mx-auto h-10 w-10 text-ok" />
+          <p className="text-sm text-muted">Pedido enviado! Aguarde a resposta da liderança do clã.</p>
+          <Button variant="primary" onClick={onClose}>Fechar</Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <p className="text-sm text-ink">{item?.name}</p>
+          <Field label="Nome exato do personagem" error={errors.characterName} hint="Como está no jogo, o personagem que vai usar o item">
+            <Input value={characterName} maxLength={60} autoComplete="off" onChange={(e) => setCharacterName(e.target.value)} />
+          </Field>
+          <Field label="Observação (opcional)">
+            <Textarea value={notes} maxLength={300} onChange={(e) => setNotes(e.target.value)} className="min-h-16" />
+          </Field>
+          {codeRequired && (
+            <Field label="Código do clã" error={errors.code}>
+              <Input value={code} maxLength={100} autoComplete="off" onChange={(e) => setCode(e.target.value)} />
+            </Field>
+          )}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+            <label>Site<input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>
+          </div>
+          {formError && <p className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">{formError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+            <Button type="submit" variant="primary" loading={busy}>Enviar pedido</Button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+export default function PublicItemsPage() {
+  const { data, error, loading, reload } = useApi<{ items: PublicItem[] }>("/api/public/items");
+  const [codeRequired, setCodeRequired] = useState(false);
+  const [classGroup, setClassGroup] = useState<ClassGroupValue | "">("");
+  const [subclass, setSubclass] = useState<SubclassValue | "">("");
+  const [category, setCategory] = useState("");
+  const [req, setReq] = useState<PublicItem | null>(null);
+
+  useEffect(() => {
+    request<{ codeRequired: boolean }>("/api/public/form-config").then((c) => setCodeRequired(c.codeRequired)).catch(() => {});
+  }, []);
+
+  // Mesma regra do painel: classe sozinha = só itens gerais da classe; subclasse inclui os gerais da classe-mãe.
+  const items = useMemo(() => (data?.items ?? []).filter((i) => {
+    if (category && i.category !== category) return false;
+    if (subclass) return i.subclass === subclass || (i.subclass === null && i.classGroup === SUBCLASS_PARENT[subclass]);
+    if (classGroup) return i.classGroup === classGroup && i.subclass === null;
+    return true;
+  }), [data, classGroup, subclass, category]);
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
+      <div className="mb-8 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/arden-crest.jpg" alt="Brasão do clã Arden" width={96} height={96} className="mx-auto h-20 w-20 rounded-xl object-cover ring-1 ring-line-strong" />
+        <h1 className="mt-4 font-display text-2xl tracking-[0.25em] text-accent-strong">ARDEN</h1>
+        <p className="mt-1 text-xs uppercase tracking-widest text-muted">Baú do clã · itens disponíveis</p>
+        <p className="mx-auto mt-3 max-w-md text-sm text-muted">Escolha um item e peça emprestado informando o nome exato do seu personagem. A liderança aprova o pedido.</p>
+      </div>
+
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <Select aria-label="Classe" value={classGroup} onChange={(e) => { setClassGroup(e.target.value as ClassGroupValue | ""); setSubclass(""); }}>
+          <option value="">Todas as classes</option>
+          {CLASS_GROUPS.map((g) => <option key={g} value={g}>{CLASS_LABEL[g]}</option>)}
+        </Select>
+        <Select aria-label="Subclasse" value={subclass} onChange={(e) => { const v = e.target.value as SubclassValue | ""; setSubclass(v); if (v) setClassGroup(SUBCLASS_PARENT[v]); }}>
+          <option value="">Todas as subclasses</option>
+          {CLASS_GROUPS.map((g) => (
+            <optgroup key={g} label={CLASS_LABEL[g]}>
+              {CLASS_SUBCLASSES[g].map((s) => <option key={s} value={s}>{SUBCLASS_LABEL[s]}</option>)}
+            </optgroup>
+          ))}
+        </Select>
+        <Select aria-label="Tipo" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">Todos os tipos</option>
+          {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+      </div>
+
+      {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : items.length === 0 ? (
+        <div className="rounded-lg border border-line bg-surface"><Empty icon={<ImageOff className="h-10 w-10" />} title="Nenhum item disponível">Tente outros filtros ou volte mais tarde.</Empty></div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((i) => (
+            <li key={i.id} className="overflow-hidden rounded-lg border border-line bg-surface">
+              <div className="flex h-44 items-center justify-center bg-black/40">
+                {i.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={i.imageUrl} alt={i.name} loading="lazy" className="h-full w-full object-contain" />
+                ) : <ImageOff className="h-8 w-8 text-line-strong" />}
+              </div>
+              <div className="space-y-2 p-4">
+                <h2 className="font-medium text-ink">{i.name}</h2>
+                <ItemClassBadge item={i} />
+                {i.description && <p className="line-clamp-2 text-xs text-muted">{i.description}</p>}
+                <Button variant="primary" size="sm" className="w-full" onClick={() => setReq(i)}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <RequestModal item={req} codeRequired={codeRequired} onClose={() => { setReq(null); reload(); }} />
+    </main>
+  );
+}

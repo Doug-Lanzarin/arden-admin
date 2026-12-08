@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ClipboardList, LayoutDashboard, Menu, Package, ScrollText, Settings, Swords, Users, X } from "lucide-react";
+import { ClipboardList, HandCoins, LayoutDashboard, Menu, Package, ScrollText, Settings, Swords, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { request } from "@/lib/client";
 
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/membros", label: "Membros", icon: Users },
   { href: "/inscricoes", label: "Inscrições", icon: ClipboardList },
+  { href: "/solicitacoes", label: "Pedidos", icon: HandCoins },
   { href: "/personagens", label: "Personagens", icon: Swords },
   { href: "/bau", label: "Baú do Clã", icon: Package },
   { href: "/historico", label: "Histórico", icon: ScrollText },
@@ -20,13 +21,17 @@ export function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(0);
+  const [pendingLoans, setPendingLoans] = useState(0);
 
   // Contador de inscrições aguardando aprovação (atualiza ao navegar e quando a lista muda).
   useEffect(() => {
     const load = () => request<{ pending: number }>("/api/submissions/pending-count").then((r) => setPending(r.pending)).catch(() => {});
+    const loadLoans = () => request<{ pending: number }>("/api/loan-requests/pending-count").then((r) => setPendingLoans(r.pending)).catch(() => {});
     void load();
-    window.addEventListener("submissions-changed", load);
-    return () => window.removeEventListener("submissions-changed", load);
+    void loadLoans();
+    const both = () => { void load(); void loadLoans(); };
+    window.addEventListener("submissions-changed", both);
+    return () => window.removeEventListener("submissions-changed", both);
   }, [pathname]);
 
   const nav = (
@@ -47,8 +52,8 @@ export function Sidebar() {
             )}
           >
             <Icon className="h-4 w-4" /> {label}
-            {href === "/inscricoes" && pending > 0 && (
-              <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black" aria-label={`${pending} pendentes`}>{pending}</span>
+            {(href === "/inscricoes" ? pending : href === "/solicitacoes" ? pendingLoans : 0) > 0 && (
+              <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black" aria-label="pendentes">{href === "/inscricoes" ? pending : pendingLoans}</span>
             )}
           </Link>
         );

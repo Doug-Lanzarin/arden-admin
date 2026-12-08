@@ -554,6 +554,96 @@ describe("link público de item", () => {
   });
 });
 
+describe("pedidos de empréstimo públicos", () => {
+  let n = 0;
+  const hdr = () => ({ "x-forwarded-for": `10.2.0.${++n}` });
+  const pub = (body: unknown, h = hdr()) => call("POST", "/api/public/loan-requests", body, { auth: false, headers: h });
+  const pendingReqs = async () => (await call("GET", "/api/loan-requests?status=PENDING")).json.requests as any[];
+  let m: any, ch: any, item: any, item2: any;
+
+  it("prepara dados e exige login nas rotas de revisão", async () => {
+    m = (await call("POST", "/api/members", { name: "T-LR Membro", phone: "+5511944443333" })).json.member;
+    ch = (await call("POST", `/api/members/${m.id}/characters`, { name: "T-LR-Heroi", subclass: "CAVALEIRO" })).json.character;
+    item = (await call("POST", "/api/vault/items", { classGroup: "GUERREIRO", subclass: "CAVALEIRO", category: "Arma", level: 40 })).json.item;
+    item2 = (await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Arma", level: 41 })).json.item;
+    for (const [mt, p] of [["GET", "/api/loan-requests"], ["GET", "/api/loan-requests/pending-count"], ["POST", "/api/loan-requests/x/approve"], ["POST", "/api/loan-requests/x/reject"], ["DELETE", "/api/loan-requests/x"]] as const) {
+      assert.equal((await call(mt, p, mt === "GET" ? undefined : {}, { auth: false })).status, 401, `${mt} ${p}`);
+    }
+  });
+  it("lista pública mostra só itens disponíveis, sem dados de empréstimo", async () => {
+    const r = await call("GET", "/api/public/items", undefined, { auth: false });
+    assert.equal(r.status, 200);
+    const ids = r.json.items.map((i: any) => i.id);
+    assert.ok(ids.includes(item.id));
+    assert.deepEqual(Object.keys(r.json.items[0]).sort(), ["category", "classGroup", "description", "id", "imageUrl", "level", "name", "subclass"]);
+  });
+  it("valida o pedido: personagem inexistente, item inexistente, campos vazios", async () => {
+    assert.equal((await pub({ itemId: item.id, characterName: "Ninguem-Existe" })).status, 422);
+    assert.equal((await pub({ itemId: "nao-existe", characterName: "T-LR-Heroi" })).status, 404);
+    assert.equal((await pub({ itemId: item.id, characterName: "" })).status, 400);
+    assert.equal((await pub({ characterName: "T-LR-Heroi" })).status, 400);
+  });
+  it("pedido NÃO empresta: fica pendente e aceita nome sem diferenciar maiúsculas", async () => {
+    const r = await pub({ itemId: item.id, characterName: "t-lr-heroi", notes: "preciso para a guerra" });
+    assert.equal(r.status, 201);
+    const again = await pub({ itemId: item.id, characterName: "T-LR-HEROI" });
+    assert.equal(again.status, 409, "pedido duplicado");
+    const got = (await call("GET", "/api/vault/items")).json.items.find((i: any) => i.id === item.id);
+    assert.equal(got.status, "AVAILABLE");
+    const req = (await pendingReqs()).find((x) => x.itemId === item.id);
+    assert.ok(req);
+    assert.equal(req.matches.length, 1);
+    assert.equal(req.matches[0].id, ch.id);
+    assert.ok((await call("GET", "/api/loan-requests/pending-count")).json.pending >= 1);
+  });
+  it("honeypot descarta e limite por IP responde 429", async () => {
+    const before = (await pendingReqs()).length;
+    assert.equal((await pub({ itemId: item2.id, characterName: "T-LR-Heroi", website: "x" })).status, 201);
+    assert.equal((await pendingReqs()).length, before);
+    const same = { "x-forwarded-for": "10.8.8.8" };
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await pub({ itemId: "nao-existe", characterName: "x" }, same)).status);
+    assert.equal(codes[9] === 404 && codes[10], 429);
+  });
+  it("aprovar empresta de verdade (com histórico) e é à prova de corrida", async () => {
+    const req = (await pendingReqs()).find((x) => x.itemId === item.id);
+    const rs = await Promise.all(Array.from({ length: 4 }, () => call("POST", `/api/loan-requests/${req.id}/approve`, {})));
+    assert.equal(rs.filter((r) => r.status === 201).length, 1);
+    assert.equal(rs.filter((r) => r.status === 409).length, 3);
+    const got = (await call("GET", "/api/vault/items")).json.items.find((i: any) => i.id === item.id);
+    assert.equal(got.status, "LOANED");
+    assert.equal(got.currentCharacter.id, ch.id);
+    const tx = (await call("GET", "/api/vault/transactions")).json.transactions.filter((t: any) => t.item.id === item.id && t.type === "LOAN");
+    assert.equal(tx.length, 1);
+    // item já emprestado: não aparece no catálogo e novos pedidos são recusados
+    const pubItems = (await call("GET", "/api/public/items", undefined, { auth: false })).json.items;
+    assert.ok(!pubItems.some((i: any) => i.id === item.id));
+    assert.equal((await pub({ itemId: item.id, characterName: "T-LR-Heroi" })).status, 409);
+  });
+  it("recusar, nome duplicado exige escolha e excluir só analisados", async () => {
+    const m2 = (await call("POST", "/api/members", { name: "T-LR Outro", phone: "+5511933332222" })).json.member;
+    const ch2 = (await call("POST", `/api/members/${m2.id}/characters`, { name: "T-LR-Heroi", subclass: "BARBARO" })).json.character;
+    assert.equal((await pub({ itemId: item2.id, characterName: "T-LR-Heroi" })).status, 201);
+    const req = (await pendingReqs()).find((x) => x.itemId === item2.id);
+    assert.equal(req.matches.length, 2);
+    assert.equal((await call("POST", `/api/loan-requests/${req.id}/approve`, {})).status, 409, "ambíguo");
+    assert.equal((await call("POST", `/api/loan-requests/${req.id}/approve`, { characterId: "outro" })).status, 409);
+    assert.equal((await call("DELETE", `/api/loan-requests/${req.id}`)).status, 409, "pendente não exclui");
+    assert.equal((await call("POST", `/api/loan-requests/${req.id}/approve`, { characterId: ch2.id })).status, 201);
+    const got = (await call("GET", "/api/vault/items")).json.items.find((i: any) => i.id === item2.id);
+    assert.equal(got.currentCharacter.id, ch2.id);
+    assert.equal((await call("POST", `/api/loan-requests/${req.id}/reject`)).status, 409);
+    assert.equal((await call("DELETE", `/api/loan-requests/${req.id}`)).status, 200);
+
+    // devolve e recusa um novo pedido
+    await call("POST", `/api/vault/items/${item2.id}/return`, {});
+    assert.equal((await pub({ itemId: item2.id, characterName: "T-LR-Heroi" })).status, 201);
+    const r2 = (await pendingReqs()).find((x) => x.itemId === item2.id);
+    assert.equal((await call("POST", `/api/loan-requests/${r2.id}/reject`)).status, 200);
+    assert.equal((await call("GET", "/api/vault/items")).json.items.find((i: any) => i.id === item2.id).status, "AVAILABLE");
+  });
+});
+
 describe("logout", () => {
   it("encerra a sessão", async () => {
     const r = await call("POST", "/api/auth/logout");

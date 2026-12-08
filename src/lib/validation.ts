@@ -113,3 +113,11 @@ export type SubmissionAccounts = { characters: { name: string; subclass: (typeof
 
 /** Edição de uma inscrição pendente pelo administrador (sem código nem honeypot). */
 export const submissionEditSchema = submissionSchema.pick({ name: true, phone: true, accounts: true });
+
+export const loanRequestSchema = z.object({
+  itemId: requiredText("Item", 60),
+  characterName: requiredText("Nome do personagem", 60),
+  notes: optionalText(300),
+  code: z.string().max(100).optional(),
+  website: z.string().max(200).optional(),
+});

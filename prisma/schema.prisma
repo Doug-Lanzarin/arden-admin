@@ -104,6 +104,7 @@ model VaultItem {
   updatedAt          DateTime           @updatedAt
   currentCharacter   Character?         @relation(fields: [currentCharacterId], references: [id], onDelete: Restrict)
   transactions       VaultTransaction[]
+  loanRequests       LoanRequest[]
 
   @@index([status])
   @@index([category])
@@ -145,4 +146,20 @@ model Submission {
   reviewedAt DateTime?
 
   @@index([status, createdAt])
+}
+
+// Pedido de empréstimo feito por pessoa externa (página pública); só vira empréstimo após aprovação no painel.
+model LoanRequest {
+  id            String           @id @default(cuid())
+  itemId        String
+  // Nome do personagem exatamente como digitado (conferido no envio e de novo na aprovação)
+  characterName String
+  notes         String?
+  status        SubmissionStatus @default(PENDING)
+  createdAt     DateTime         @default(now())
+  reviewedAt    DateTime?
+  item          VaultItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([itemId])
 }
