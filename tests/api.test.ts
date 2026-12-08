@@ -52,9 +52,10 @@ before(async () => {
   }).listen(4010);
 });
 // Mock do webhook do Discord (porta 4011): servidor iniciado com DISCORD_VAULT_WEBHOOK_URL=http://127.0.0.1:4011/api/webhooks/1/tok
-type DiscordCall = { method: string; url: string; body: any };
+type DiscordCall = { method: string; url: string; body: any; id?: string };
 const discordCalls: DiscordCall[] = [];
 let discordGoneIds = new Set<string>();
+let discordThreadBroken = false; // simula tópico arquivado: posts com thread_id respondem 404
 let discordNext = 1;
 let discordMock: http.Server;
 before(() => {
@@ -71,7 +72,12 @@ before(() => {
         if (discordGoneIds.has(patch[1])) { res.statusCode = 404; return res.end("{}"); }
         return res.end("{}");
       }
-      if ((req.url ?? "").includes("wait=true")) return res.end(JSON.stringify({ id: `msg-${discordNext++}` }));
+      if (discordThreadBroken && (req.url ?? "").includes("thread_id=")) { res.statusCode = 404; return res.end('{"code":10003}'); }
+      if ((req.url ?? "").includes("wait=true")) {
+        const id = `msg-${discordNext++}`;
+        discordCalls[discordCalls.length - 1].id = id;
+        return res.end(JSON.stringify({ id }));
+      }
       res.statusCode = 204;
       res.end();
     });
@@ -684,11 +690,13 @@ describe("pedidos de empréstimo públicos", () => {
 
 describe("Discord: vitrine e feed do baú", () => {
   let enabled = false;
-  const feed = () => discordCalls.filter((c) => c.method === "POST" && !c.url.includes("wait=true"));
-  const showcasePosts = () => discordCalls.filter((c) => c.method === "POST" && c.url.includes("wait=true"));
+  // vitrine = POST ?wait=true sem tópico; feed = qualquer outro POST (no tópico ou no canal)
+  const isShowcasePost = (c: DiscordCall) => c.method === "POST" && c.url.includes("wait=true") && !c.url.includes("thread_id=");
+  const feed = () => discordCalls.filter((c) => c.method === "POST" && !isShowcasePost(c) && c.body?.embeds === undefined);
+  const showcasePosts = () => discordCalls.filter(isShowcasePost);
   const patches = () => discordCalls.filter((c) => c.method === "PATCH");
   const text = (c: DiscordCall) => String(c.body?.content ?? "");
-  const descr = () => JSON.stringify(discordCalls.filter((c) => c.method === "PATCH" || c.url.includes("wait=true")).at(-1)?.body?.embeds ?? []);
+  const descr = () => JSON.stringify(discordCalls.filter((c) => c.method === "PATCH" || isShowcasePost(c)).at(-1)?.body?.embeds ?? []);
 
   it("detecta se o servidor foi iniciado com o webhook de teste", async () => {
     enabled = (await call("GET", "/api/settings")).json.discordConfigured === true;
@@ -705,7 +713,7 @@ describe("Discord: vitrine e feed do baú", () => {
     await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Armadura", level: 33 });
     assert.ok(await waitFor(() => patches().length >= 1));
     assert.equal(showcasePosts().length, before, "não cria nova mensagem: edita a existente");
-    assert.match(patches().at(-1)!.url, /\/messages\/msg-1$/);
+    assert.ok(patches().at(-1)!.url.endsWith(`/messages/${showcasePosts()[0].id}`), "edita a mensagem criada na primeira vez");
   });
   it("emprestar, devolver e remover geram o feed certo e a vitrine reflete o estado", async (t) => {
     if (!enabled) return t.skip();
@@ -762,6 +770,24 @@ describe("Discord: vitrine e feed do baú", () => {
     const p0 = patches().length;
     await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Arma", level: 22 });
     assert.ok(await waitFor(() => patches().length > p0 && patches().at(-1)!.url.endsWith(`/messages/${newId}`)));
+  });
+  it("feed vai para o tópico; vitrine fica no canal; tópico indisponível → cai no canal", async (t) => {
+    if (!enabled) return t.skip();
+    const threadCalls = () => discordCalls.filter((c) => c.method === "POST" && c.url.includes("thread_id="));
+    if (threadCalls().length === 0) return t.skip(); // servidor sem DISCORD_VAULT_LOG_THREAD_ID
+    assert.match(threadCalls()[0].url, /\?wait=true&thread_id=111222333$/);
+    assert.ok(feed().every((c) => c.url.includes("thread_id=")), "todo evento do feed usa o tópico");
+    assert.ok([...showcasePosts(), ...patches()].every((c) => !c.url.includes("thread_id=")), "vitrine nunca usa o tópico");
+
+    discordThreadBroken = true;
+    try {
+      const n = discordCalls.length;
+      await call("POST", "/api/vault/items", { classGroup: "GUERREIRO", category: "Arma", level: 31 });
+      assert.ok(await waitFor(() => discordCalls.slice(n).some((c) => c.method === "POST" && !c.url.includes("thread_id=") && !c.url.includes("wait=true") && /Lv 31/.test(String(c.body?.content)))));
+      assert.ok(discordCalls.slice(n).some((c) => c.url.includes("thread_id=")), "tentou o tópico primeiro");
+    } finally {
+      discordThreadBroken = false;
+    }
   });
   it("Ressincronizar exige login; cron exige CRON_SECRET", async (t) => {
     assert.equal((await call("POST", "/api/discord/sync", {}, { auth: false })).status, 401);

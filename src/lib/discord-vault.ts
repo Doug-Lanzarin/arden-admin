@@ -17,6 +17,12 @@ export type DiscordResult = { configured: boolean; ok: boolean; error?: string }
 const webhookUrl = () => process.env.DISCORD_VAULT_WEBHOOK_URL?.trim().replace(/\/+$/, "") || null;
 export const discordConfigured = () => Boolean(webhookUrl());
 
+/** ID do tópico do feed (opcional, não é segredo). Só dígitos; qualquer outra coisa é ignorada. */
+const logThreadId = () => {
+  const id = process.env.DISCORD_VAULT_LOG_THREAD_ID?.trim();
+  return id && /^\d{5,25}$/.test(id) ? id : null;
+};
+
 const log = (msg: string, err?: unknown) => console.error(`[discord-vault] ${msg}`, err instanceof Error ? err.message : err ?? "");
 
 /** fetch com timeout e uma única nova tentativa quando o Discord responde 429 (respeitando retry_after). */
@@ -63,6 +69,7 @@ async function doSync(): Promise<DiscordResult> {
       if (res.ok) return { configured: true, ok: true };
       if (res.status !== 404) throw new Error(`Discord respondeu ${res.status} ao editar a vitrine`);
       // 404: a mensagem foi apagada no Discord → cria outra e guarda o novo id.
+      log("vitrine apagada no Discord: criando outra mensagem (o tópico do feed continua ligado à antiga, mas segue funcionando pelo ID)");
     }
     const res = await discordFetch(`${base}?wait=true`, jsonInit("POST", payload));
     if (!res.ok) throw new Error(`Discord respondeu ${res.status} ao criar a vitrine`);
@@ -83,12 +90,25 @@ export function syncVaultShowcase(): Promise<DiscordResult> {
   return run;
 }
 
+/**
+ * Posta no feed: no tópico (DISCORD_VAULT_LOG_THREAD_ID) quando configurado, senão no canal.
+ * Se o tópico estiver arquivado/apagado (400/403/404), tenta de novo UMA vez no canal para não perder o evento.
+ */
+async function postToFeed(base: string, payload: unknown): Promise<Response> {
+  const thread = logThreadId();
+  if (!thread) return discordFetch(base, jsonInit("POST", payload));
+  const res = await discordFetch(`${base}?wait=true&thread_id=${thread}`, jsonInit("POST", payload));
+  if (res.ok || ![400, 403, 404].includes(res.status)) return res;
+  log(`tópico ${thread} indisponível (Discord ${res.status}); postando no canal`);
+  return discordFetch(base, jsonInit("POST", payload));
+}
+
 /** Posta uma mensagem no feed (nova a cada ação). */
 export async function postVaultEvent(event: VaultEvent): Promise<DiscordResult> {
   const base = webhookUrl();
   if (!base) return { configured: false, ok: false };
   try {
-    const res = await discordFetch(base, jsonInit("POST", eventPayload(event)));
+    const res = await postToFeed(base, eventPayload(event));
     if (!res.ok) throw new Error(`Discord respondeu ${res.status} ao postar no feed`);
     return { configured: true, ok: true };
   } catch (e) {
@@ -132,7 +152,7 @@ export async function alertOverdueLoans(now: Date = new Date()): Promise<{ alert
     if (rows.length === 0) return { alerted: 0, ok: true };
     const lines = rows.map((i) => overdueLine(i, i.currentCharacter!.name, Math.floor((now.getTime() - i.loanedAt!.getTime()) / 86_400_000)));
     for (const text of chunkLines(lines)) {
-      const res = await discordFetch(base, jsonInit("POST", { content: text, allowed_mentions: { parse: [] } }));
+      const res = await postToFeed(base, { content: text, allowed_mentions: { parse: [] } });
       if (!res.ok) throw new Error(`Discord respondeu ${res.status} ao enviar alertas`);
     }
     await db.vaultItem.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { loanAlertedAt: now } });
