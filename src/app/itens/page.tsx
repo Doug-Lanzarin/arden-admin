@@ -150,18 +150,19 @@ export default function PublicItemsPage() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((i) => (
-            <li key={i.id} className="overflow-hidden rounded-lg border border-line bg-surface">
+            <li key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
               <div className="flex h-44 items-center justify-center bg-black/40">
                 {i.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={i.imageUrl} alt={i.name} loading="lazy" className="h-full w-full object-contain" />
                 ) : <ImageOff className="h-8 w-8 text-line-strong" />}
               </div>
-              <div className="space-y-2 p-4">
+              <div className="flex flex-1 flex-col gap-2 p-4">
                 <h2 className="font-medium text-ink">{i.name}</h2>
                 <ItemClassBadge item={i} />
                 {i.description && <p className="line-clamp-2 text-xs text-muted">{i.description}</p>}
-                <Button variant="primary" size="sm" className="w-full" onClick={() => setReq(i)}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>
+                <div className="flex-1" />
+                <Button variant="primary" size="sm" className="mt-auto w-full" onClick={() => setReq(i)}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>
               </div>
             </li>
           ))}
