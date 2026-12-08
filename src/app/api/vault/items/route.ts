@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { api, readJson } from "@/lib/errors";
+import { notifyVault } from "@/lib/discord-vault";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { itemSchema } from "@/lib/validation";
@@ -56,5 +57,6 @@ export const POST = api(async (req) => {
   await requireAuth(req);
   const data = itemSchema.parse(await readJson(req));
   const item = await db.vaultItem.create({ data: { ...data, ...resolveItemName(data) }, include: itemInclude });
+  notifyVault({ type: "created", item });
   return NextResponse.json({ item }, { status: 201 });
 });

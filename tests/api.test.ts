@@ -51,9 +51,41 @@ before(async () => {
     });
   }).listen(4010);
 });
+// Mock do webhook do Discord (porta 4011): servidor iniciado com DISCORD_VAULT_WEBHOOK_URL=http://127.0.0.1:4011/api/webhooks/1/tok
+type DiscordCall = { method: string; url: string; body: any };
+const discordCalls: DiscordCall[] = [];
+let discordGoneIds = new Set<string>();
+let discordNext = 1;
+let discordMock: http.Server;
+before(() => {
+  discordMock = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      let body: any = null;
+      try { body = JSON.parse(raw); } catch {}
+      discordCalls.push({ method: req.method ?? "", url: req.url ?? "", body });
+      res.setHeader("content-type", "application/json");
+      const patch = /\/messages\/([^/?]+)$/.exec(req.url ?? "");
+      if (req.method === "PATCH" && patch) {
+        if (discordGoneIds.has(patch[1])) { res.statusCode = 404; return res.end("{}"); }
+        return res.end("{}");
+      }
+      if ((req.url ?? "").includes("wait=true")) return res.end(JSON.stringify({ id: `msg-${discordNext++}` }));
+      res.statusCode = 204;
+      res.end();
+    });
+  }).listen(4011);
+});
 after(() => {
   mock.close();
+  discordMock.close();
 });
+const waitFor = async (fn: () => boolean, ms = 6000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 100)); }
+  return false;
+};
 
 describe("autenticação", () => {
   it("bloqueia API sem sessão", async () => {
@@ -647,6 +679,104 @@ describe("pedidos de empréstimo públicos", () => {
     const r2 = (await pendingReqs()).find((x) => x.itemId === item2.id);
     assert.equal((await call("POST", `/api/loan-requests/${r2.id}/reject`)).status, 200);
     assert.equal((await call("GET", "/api/vault/items")).json.items.find((i: any) => i.id === item2.id).status, "AVAILABLE");
+  });
+});
+
+describe("Discord: vitrine e feed do baú", () => {
+  let enabled = false;
+  const feed = () => discordCalls.filter((c) => c.method === "POST" && !c.url.includes("wait=true"));
+  const showcasePosts = () => discordCalls.filter((c) => c.method === "POST" && c.url.includes("wait=true"));
+  const patches = () => discordCalls.filter((c) => c.method === "PATCH");
+  const text = (c: DiscordCall) => String(c.body?.content ?? "");
+  const descr = () => JSON.stringify(discordCalls.filter((c) => c.method === "PATCH" || c.url.includes("wait=true")).at(-1)?.body?.embeds ?? []);
+
+  it("detecta se o servidor foi iniciado com o webhook de teste", async () => {
+    enabled = (await call("GET", "/api/settings")).json.discordConfigured === true;
+    if (!enabled) console.log("   (pulado: inicie o servidor com DISCORD_VAULT_WEBHOOK_URL=http://127.0.0.1:4011/api/webhooks/1/tok)");
+  });
+  it("criar → feed 🆕 e vitrine criada uma única vez; depois só edita", async (t) => {
+    if (!enabled) return t.skip();
+    const r = await call("POST", "/api/vault/items", { classGroup: "FEITICEIRO", subclass: "WARLOCK", category: "Arma", level: 58 });
+    assert.equal(r.status, 201);
+    assert.ok(await waitFor(() => showcasePosts().length >= 1 && feed().some((c) => text(c).startsWith("🆕") && text(c).includes("Lv 58"))));
+    assert.match(text(feed().find((c) => text(c).startsWith("🆕") && text(c).includes("Lv 58"))!), /Arma.*Feiticeiro\/Warlock, Lv 58/);
+    assert.deepEqual(feed().find((c) => text(c).includes("Lv 58"))!.body.allowed_mentions, { parse: [] });
+    const before = showcasePosts().length;
+    await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Armadura", level: 33 });
+    assert.ok(await waitFor(() => patches().length >= 1));
+    assert.equal(showcasePosts().length, before, "não cria nova mensagem: edita a existente");
+    assert.match(patches().at(-1)!.url, /\/messages\/msg-1$/);
+  });
+  it("emprestar, devolver e remover geram o feed certo e a vitrine reflete o estado", async (t) => {
+    if (!enabled) return t.skip();
+    const m = (await call("POST", "/api/members", { name: "T-DC Membro", phone: "+5511966665555" })).json.member;
+    const ch = (await call("POST", `/api/members/${m.id}/characters`, { name: "T-DC-Heroi", subclass: "WARLOCK" })).json.character;
+    const item = (await call("POST", "/api/vault/items", { classGroup: "FEITICEIRO", subclass: "WARLOCK", category: "Arma", level: 59, description: "segredo-de-descricao" })).json.item;
+    await waitFor(() => feed().some((c) => /Lv 59/.test(text(c))));
+    const n0 = feed().length;
+
+    await call("POST", `/api/vault/items/${item.id}/loan`, { characterId: ch.id, notes: "segredo-de-nota" });
+    assert.ok(await waitFor(() => feed().slice(n0).some((c) => text(c).startsWith("📤") && text(c).includes("→ **T-DC-Heroi**"))));
+    assert.ok(await waitFor(() => descr().includes("🔴") && descr().includes("com T-DC-Heroi desde")));
+
+    await call("POST", `/api/vault/items/${item.id}/return`, {});
+    assert.ok(await waitFor(() => feed().some((c) => text(c).startsWith("📥") && /disponível de novo/.test(text(c)))));
+    assert.ok(await waitFor(() => !descr().includes("T-DC-Heroi")));
+
+    const nEdit = feed().length;
+    await call("PATCH", `/api/vault/items/${item.id}`, { classGroup: "FEITICEIRO", subclass: "WARLOCK", category: "Arma", level: 57 });
+    assert.ok(await waitFor(() => descr().includes("Lv 57")));
+    assert.equal(feed().length, nEdit, "edição não posta no feed");
+
+    // item sem histórico pode ser removido
+    const tmp = (await call("POST", "/api/vault/items", { classGroup: "GUERREIRO", category: "Outro", level: 12 })).json.item;
+    await waitFor(() => descr().includes("Lv 12"));
+    assert.equal((await call("DELETE", `/api/vault/items/${tmp.id}`)).status, 200);
+    assert.ok(await waitFor(() => feed().some((c) => text(c).startsWith("🗑️") && /Lv 12/.test(text(c)))));
+    assert.ok(await waitFor(() => !descr().includes("Lv 12")));
+
+    // privacidade: nunca telefone, notas, descrição ou nome do membro
+    const everything = JSON.stringify(discordCalls);
+    for (const secret of ["5511966665555", "segredo-de-nota", "segredo-de-descricao", "T-DC Membro"]) assert.ok(!everything.includes(secret), secret);
+  });
+  it("aprovar pedido público também vai para o feed", async (t) => {
+    if (!enabled) return t.skip();
+    const m = (await call("POST", "/api/members", { name: "T-DC2", phone: "+5511922221111" })).json.member;
+    await call("POST", `/api/members/${m.id}/characters`, { name: "T-DC2-Char", subclass: "BARBARO" });
+    const it = (await call("POST", "/api/vault/items", { classGroup: "GUERREIRO", category: "Arma", level: 44 })).json.item;
+    const sent = await call("POST", "/api/public/loan-requests", { itemId: it.id, characterName: "T-DC2-Char", phone: "+5511933334444" }, { auth: false, headers: { "x-forwarded-for": "10.77.0.1" } });
+    assert.equal(sent.status, 201);
+    const req = (await call("GET", "/api/loan-requests?status=PENDING")).json.requests.find((x: any) => x.itemId === it.id);
+    assert.equal((await call("POST", `/api/loan-requests/${req.id}/approve`, {})).status, 201);
+    assert.ok(await waitFor(() => feed().some((c) => text(c).startsWith("📤") && text(c).includes("T-DC2-Char"))));
+    assert.ok(!JSON.stringify(discordCalls).includes("5511933334444"));
+  });
+  it("mensagem apagada no Discord (404) → cria outra e passa a editar a nova", async (t) => {
+    if (!enabled) return t.skip();
+    const last = patches().at(-1)!.url.split("/messages/")[1];
+    discordGoneIds.add(last);
+    const posts = showcasePosts().length;
+    await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Arma", level: 21 });
+    assert.ok(await waitFor(() => showcasePosts().length === posts + 1));
+    const newId = `msg-${discordNext - 1}`;
+    const p0 = patches().length;
+    await call("POST", "/api/vault/items", { classGroup: "ARQUEIRO", category: "Arma", level: 22 });
+    assert.ok(await waitFor(() => patches().length > p0 && patches().at(-1)!.url.endsWith(`/messages/${newId}`)));
+  });
+  it("Ressincronizar exige login; cron exige CRON_SECRET", async (t) => {
+    assert.equal((await call("POST", "/api/discord/sync", {}, { auth: false })).status, 401);
+    const noAuth = await call("GET", "/api/cron/discord-vault", undefined, { auth: false });
+    assert.ok([401, 503].includes(noAuth.status));
+    assert.equal((await call("GET", "/api/cron/discord-vault", undefined, { auth: false, headers: { authorization: "Bearer errado" } })).status === 200, false);
+    if (!enabled) return t.skip();
+    const before = patches().length;
+    assert.equal((await call("POST", "/api/discord/sync", {})).status, 200);
+    assert.ok(patches().length > before);
+    if (process.env.TEST_CRON_SECRET) {
+      const r = await call("GET", "/api/cron/discord-vault", undefined, { auth: false, headers: { authorization: `Bearer ${process.env.TEST_CRON_SECRET}` } });
+      assert.equal(r.status, 200);
+      assert.equal(r.json.showcase, true);
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { api, conflict, notFound, readJson } from "@/lib/errors";
+import { notifyVault } from "@/lib/discord-vault";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { itemSchema } from "@/lib/validation";
@@ -23,6 +24,7 @@ export const PATCH = api<P>(async (req, ctx) => {
   const { id } = await ctx.params;
   const data = itemSchema.parse(await readJson(req));
   const item = await db.vaultItem.update({ where: { id }, data: { ...data, ...resolveItemName(data) }, include: itemInclude });
+  notifyVault(); // edição: só atualiza a vitrine, sem mensagem no feed
   return NextResponse.json({ item });
 });
 
@@ -37,5 +39,6 @@ export const DELETE = api<P>(async (req, ctx) => {
   }
   await db.vaultItem.delete({ where: { id } });
   await deleteImage(item.imagePublicId);
+  notifyVault({ type: "removed", item });
   return NextResponse.json({ ok: true });
 });

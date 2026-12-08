@@ -100,6 +100,8 @@ model VaultItem {
   // Estado atual do empréstimo (nulo quando disponível)
   currentCharacterId String?
   loanedAt           DateTime?
+  // Último aviso de empréstimo atrasado enviado ao Discord (no máximo 1 a cada 7 dias)
+  loanAlertedAt      DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   currentCharacter   Character?         @relation(fields: [currentCharacterId], references: [id], onDelete: Restrict)
@@ -164,4 +166,11 @@ model LoanRequest {
 
   @@index([status, createdAt])
   @@index([itemId])
+}
+
+// Configurações internas em chave/valor (ex.: id da mensagem da vitrine do Discord).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

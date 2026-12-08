@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { api, conflict, notFound, readJson } from "@/lib/errors";
+import { notifyVault } from "@/lib/discord-vault";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loanSchema } from "@/lib/validation";
@@ -30,5 +31,6 @@ export const POST = api<{ id: string }>(async (req, ctx) => {
     });
     return tx.vaultItem.findUniqueOrThrow({ where: { id }, include: itemInclude });
   });
+  if (item.currentCharacter) notifyVault({ type: "loaned", item, characterName: item.currentCharacter.name });
   return NextResponse.json({ item });
 });

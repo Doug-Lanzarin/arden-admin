@@ -47,6 +47,7 @@ tests/api.test.ts    testes de integração da API
 - Proteções do formulário público: campo-armadilha (honeypot), limite por IP (`SUBMISSION_RATE_MAX`, padrão 5/hora), corpo máximo de 20 KB, no máximo 300 pendentes e, opcionalmente, um **código do clã** (`SUBMISSION_CODE`) que o usuário precisa digitar.
 - **Link público de item**: o botão de compartilhar no baú gera um link (`/i/<token>`, 192 bits aleatórios) que mostra só a imagem, o nome, a classe, o level e a descrição, sem empréstimos, membros ou histórico. O link pode ser desativado a qualquer momento (o endereço deixa de funcionar) e a página não é indexada por buscadores.
 - **Catálogo público e pedidos de empréstimo**: `/itens` (link em Configurações) lista só os itens *disponíveis* (sem dados de empréstimo) e permite pedir emprestado informando o **nome exato do personagem**, conferido no envio (sem diferenciar maiúsculas) e de novo na aprovação. O pedido **não empresta**: fica em **Pedidos** até a liderança aprovar, o que registra o empréstimo pela mesma transação do baú (e no histórico). Se houver personagens homônimos em membros diferentes, a liderança escolhe qual. Proteções: honeypot, limite por IP (`LOAN_REQUEST_RATE_MAX`, padrão 10/hora), corpo máximo de 5 KB, até 300 pendentes e o `SUBMISSION_CODE` opcional.
+- **Discord (opcional)**: com `DISCORD_VAULT_WEBHOOK_URL`, o app mantém no canal do baú **uma mensagem de vitrine** (um embed por classe, disponíveis primeiro, depois emprestados, level decrescente) que é *editada* a cada mudança, e posta no **feed** cada novo item, empréstimo, devolução e remoção (editar item só atualiza a vitrine). As chamadas rodam depois da resposta ao usuário, com timeout de 3 s, e uma falha do Discord nunca quebra a ação. No Discord aparece só o nome do personagem (nunca telefone, notas ou dados do membro). `DISCORD_ROLE_GUERREIRO/ARQUEIRO/FEITICEIRO` (opcionais) mencionam o cargo quando um item da classe fica disponível. Uma rotina diária (`/api/cron/discord-vault`, protegida por `CRON_SECRET`, agendada em `vercel.json`) reconstrói a vitrine e avisa empréstimos com mais de `LOAN_ALERT_DAYS` dias (padrão 14; no máximo um aviso por item a cada 7 dias). Configurações tem o botão **Ressincronizar Discord**.
 - Telefone é normalizado para o formato internacional (`+5511999998888`) e exibido formatado.
 
 ## Rodando localmente
@@ -97,7 +98,7 @@ TEST_TOKEN=<chave> BASE_URL=http://localhost:3100 npm test
 npm run lint     # checagem de tipos
 ```
 
-O teste sobe um mock do Cloudinary na porta 4010, por isso o servidor precisa ser iniciado com `CLOUDINARY_API_BASE` apontando para ele.
+O teste sobe um mock do Cloudinary na porta 4010, por isso o servidor precisa ser iniciado com `CLOUDINARY_API_BASE` apontando para ele. Para testar o Discord, inicie também com `DISCORD_VAULT_WEBHOOK_URL=http://127.0.0.1:4011/api/webhooks/1/tok` (o teste sobe o mock na 4011; sem isso, esses testes são pulados) e, opcionalmente, `CRON_SECRET=x` com `TEST_CRON_SECRET=x`.
 
 ## Publicando em produção (gratuito para um clã pequeno)
 

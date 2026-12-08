@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ClipboardList, Copy, HandCoins, ImageOff, KeyRound, LogOut, Timer } from "lucide-react";
+import { CheckCircle2, ClipboardList, Copy, HandCoins, ImageOff, KeyRound, LogOut, RefreshCw, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ErrorState, Loading, PageHeader } from "@/components/ui/states";
@@ -9,8 +9,21 @@ import { request, useApi } from "@/lib/client";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { data, error, loading, reload } = useApi<{ imageStorage: boolean; sessionHours: number; signupCodeRequired: boolean }>("/api/settings");
+  const { data, error, loading, reload } = useApi<{ imageStorage: boolean; discordConfigured: boolean; sessionHours: number; signupCodeRequired: boolean }>("/api/settings");
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  async function syncDiscord() {
+    setSyncing(true);
+    try {
+      await request("/api/discord/sync", { method: "POST" });
+      toast.success("Discord atualizado");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao sincronizar");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function logout() {
     setBusy(true);
@@ -50,6 +63,17 @@ export default function SettingsPage() {
               <Button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/itens`).then(() => toast.success("Link copiado"), () => toast.error("Não foi possível copiar"))}><Copy className="h-4 w-4" /> Copiar</Button>
             </div>
             <p className="mt-3 text-xs text-muted">{data.signupCodeRequired ? "Os pedidos exigem o código do clã (SUBMISSION_CODE)." : "Qualquer pessoa com o link pode ver os itens e pedir. Para exigir um código nos pedidos, defina SUBMISSION_CODE no servidor."}</p>
+          </section>
+          <section className="rounded-lg border border-line bg-surface p-5">
+            <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-muted">Discord</h2>
+            {data.discordConfigured ? (
+              <>
+                <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-ok" /> Webhook configurado: a vitrine do baú e o feed de movimentações são atualizados automaticamente.</p>
+                <Button className="mt-4" onClick={syncDiscord} loading={syncing}><RefreshCw className="h-4 w-4" /> Ressincronizar Discord</Button>
+              </>
+            ) : (
+              <p className="text-sm text-muted">Discord não configurado. Defina DISCORD_VAULT_WEBHOOK_URL no servidor para ativar a vitrine e o feed do baú.</p>
+            )}
           </section>
           <section className="rounded-lg border border-line bg-surface p-5">
             <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-muted">Armazenamento de imagens</h2>

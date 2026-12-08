@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { api, conflict, notFound, readJson } from "@/lib/errors";
+import { notifyVault } from "@/lib/discord-vault";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { returnSchema } from "@/lib/validation";
@@ -35,5 +36,6 @@ export const POST = api<{ id: string }>(async (req, ctx) => {
     });
     return tx.vaultItem.findUniqueOrThrow({ where: { id }, include: itemInclude });
   });
+  notifyVault({ type: "returned", item });
   return NextResponse.json({ item });
 });
