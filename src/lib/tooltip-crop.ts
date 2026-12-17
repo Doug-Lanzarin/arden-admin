@@ -1,190 +1,251 @@
 /**
- * Detecta automaticamente o quadro de descrição de item (fundo azul-marinho escuro) dentro de um print de tela
- * inteira do jogo. Puro e sem dependências: recebe os pixels RGBA e devolve o retângulo (ou null).
+ * Detecta automaticamente o quadro de descrição de item (fundo azul-marinho/escuro) dentro de um print de tela
+ * inteira do jogo. Puro e sem dependências: recebe os pixels RGBA e devolve retângulos candidatos.
+ *
+ * Como funciona: classifica o fundo por cor (dois perfis: quadro opaco azul-marinho e quadro translúcido escuro),
+ * procura o MAIOR retângulo "denso" nessa cor (tolera o texto e o ícone no meio) cujas bordas sejam firmes
+ * (logo fora dele a cor acaba) e, por fim, ajusta cada lado ao pixel usando a moldura fina do quadro.
  */
 export type Rect = { x: number; y: number; w: number; h: number };
 type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; height: number };
 
-const CELL = 6;
+const CELL = 4;
+const MIN_W = 90, MIN_H = 80; // px
+const MAX_H = 760; // px
 
-/** Fundo do quadro: escuro e azulado (ex.: (32,40,56) no baú, (10,16,24) no tooltip translúcido). */
 type Profile = (r: number, g: number, b: number) => boolean;
 const luma = (r: number, g: number, b: number) => (r * 299 + g * 587 + b * 114) / 1000;
-/** Quadro opaco azul-marinho (janela de doação do baú). */
-const NAVY: Profile = (r, g, b) => luma(r, g, b) < 80 && b >= r + 6 && b >= g + 2;
-/** Quadro translúcido quase preto (tooltip ao passar o mouse). */
-const DARK: Profile = (r, g, b) => luma(r, g, b) < 34 && b >= r + 4 && b >= g;
+/** Quadro opaco azul-marinho (ex.: item na janela de doação do baú): luma ~35–70. */
+const NAVY: Profile = (r, g, b) => { const l = luma(r, g, b); return l >= 33 && l < 75 && b >= r + 8 && b >= g + 2; };
+/** Quadro translúcido escuro (tooltip ao passar o mouse): luma < 33. */
+const DARK: Profile = (r, g, b) => luma(r, g, b) < 33 && b >= r + 3 && b >= g - 1;
+
+/** Versões "soft" (qualquer matiz na mesma faixa de brilho): contornos e sombras do texto contam como fundo. */
+const NAVY_SOFT: Profile = (r, g, b) => { const l = luma(r, g, b); return l >= 33 && l < 75; };
+const DARK_SOFT: Profile = (r, g, b) => luma(r, g, b) < 33;
 
 /** Candidatos ordenados do melhor para o pior (o primeiro é o usado no recorte automático). */
 export function detectPanels(img: Pixels, max = 4): Rect[] {
-  const all = [...detectWith(img, NAVY), ...detectWith(img, DARK)].sort((a, b) => b.score - a.score);
-  const uniq: Rect[] = [];
-  for (const o of all) if (!uniq.some((u) => iou(u, o.rect) > 0.6)) uniq.push(o.rect);
-  return uniq.slice(0, max);
+  if (img.width <= 700 && img.height <= 700) return []; // print pequeno: já é só o quadro
+  const all = [...detectWith(img, NAVY, NAVY_SOFT), ...detectWith(img, DARK, DARK_SOFT)].sort((a, b) => b.score - a.score);
+  const out: Rect[] = [];
+  for (const o of all) if (!out.some((u) => overlap(u, o.rect) > 0.5)) out.push(o.rect);
+  return out.slice(0, max);
 }
 
-function detectWith(img: Pixels, isPanel: Profile): { rect: Rect; score: number }[] {
-  const { data, width, height } = img;
-  const cw = Math.floor(width / CELL);
-  const ch = Math.floor(height / CELL);
-  if (cw < 8 || ch < 8) return [];
+type Cand = { rect: Rect; score: number };
 
-  // Célula "de quadro" quando ≥45% dos pixels têm a cor do fundo (o texto não derruba a célula).
-  // Também conta pixels "de texto" (claros/coloridos) por célula, para exigir conteúdo dentro do quadro.
+function detectWith(img: Pixels, isPanel: Profile, isSoft: Profile): Cand[] {
+  const { data, width, height } = img;
+  const cw = Math.floor(width / CELL), ch = Math.floor(height / CELL);
+  if (cw < 20 || ch < 20) return [];
+
+  // Paredes: linhas finas e longas (moldura entre duas caixas do mesmo fundo). Letras têm traços curtos; molduras não.
+  const wallH = new Uint8Array(width * height);
+  const wallV = new Uint8Array(width * height);
+  markWalls(img, wallH, wallV);
+
+  // Grade de células: "quadro" quando ≥40% dos pixels têm a cor do fundo; "texto" quando há pixels claros.
   const panel = new Uint8Array(cw * ch);
   const text = new Uint8Array(cw * ch);
+  const wh = new Uint8Array(cw * ch);
+  const wv = new Uint8Array(cw * ch);
   for (let cy = 0; cy < ch; cy++) {
     for (let cx = 0; cx < cw; cx++) {
-      let p = 0, t = 0;
-      for (let y = 0; y < CELL; y += 2) {
-        for (let x = 0; x < CELL; x += 2) {
-          const i = ((cy * CELL + y) * width + cx * CELL + x) * 4;
+      let p = 0, t = 0, h = 0, v = 0, sf = 0;
+      for (let y = 0; y < CELL; y++) {
+        const row = ((cy * CELL + y) * width + cx * CELL) * 4;
+        for (let x = 0; x < CELL; x++) {
+          const i = row + x * 4;
           const r = data[i], g = data[i + 1], b = data[i + 2];
           if (isPanel(r, g, b)) p++;
-          else if ((r * 299 + g * 587 + b * 114) / 1000 > 110) t++;
+          else if (isSoft(r, g, b)) sf++;
+          else if (luma(r, g, b) > 100) t++;
+          const px = (cy * CELL + y) * width + cx * CELL + x;
+          h += wallH[px];
+          v += wallV[px];
         }
       }
-      const n = (CELL / 2) ** 2;
-      panel[cy * cw + cx] = p / n >= 0.45 ? 1 : 0;
-      text[cy * cw + cx] = t / n >= 0.1 ? 1 : 0;
+      wh[cy * cw + cx] = h >= 3 ? 1 : 0;
+      wv[cy * cw + cx] = v >= 3 ? 1 : 0;
+      // célula de quadro: bastante fundo, ou fundo + texto (linhas de título/atributos têm muito texto colorido)
+      panel[cy * cw + cx] = p >= CELL * CELL * 0.4 || (p >= CELL * CELL * 0.15 && p + sf + t >= CELL * CELL * 0.7) ? 1 : 0;
+      text[cy * cw + cx] = t >= 2 ? 1 : 0;
     }
   }
 
-  const out: { rect: Rect; score: number }[] = [];
-  const accept = (cx0: number, cy0: number, bw: number, bh: number, area: number, txt: number) => {
-    const fill = area / (bw * bh);
-    const wPx = bw * CELL, hPx = bh * CELL;
-    // Tamanho plausível, bem preenchido e com texto dentro (quadro de item sempre tem texto).
-    if (wPx < 90 || hPx < 80 || fill < 0.6 || txt / area < 0.04) return;
-    if (wPx > width * 0.9 && hPx > height * 0.9) return; // cena inteira escura, não um quadro
-    out.push({ rect: refine(img, isPanel, { x: cx0 * CELL, y: cy0 * CELL, w: wPx, h: hPx }), score: area * fill });
-  };
+  // Somas acumuladas (imagem integral) do quadro e do texto.
+  const W = cw + 1;
+  const sumP = new Int32Array(W * (ch + 1));
+  const sumT = new Int32Array(W * (ch + 1));
+  const sumWh = new Int32Array(W * (ch + 1));
+  const sumWv = new Int32Array(W * (ch + 1));
+  for (let y = 0; y < ch; y++) {
+    let rp = 0, rt = 0, rh = 0, rv = 0;
+    for (let x = 0; x < cw; x++) {
+      rp += panel[y * cw + x];
+      rt += text[y * cw + x];
+      rh += wh[y * cw + x];
+      rv += wv[y * cw + x];
+      sumP[(y + 1) * W + x + 1] = sumP[y * W + x + 1] + rp;
+      sumT[(y + 1) * W + x + 1] = sumT[y * W + x + 1] + rt;
+      sumWh[(y + 1) * W + x + 1] = sumWh[y * W + x + 1] + rh;
+      sumWv[(y + 1) * W + x + 1] = sumWv[y * W + x + 1] + rv;
+    }
+  }
+  const box = (s: Int32Array, x0: number, y0: number, x1: number, y1: number) => s[(y1 + 1) * W + x1 + 1] - s[y0 * W + x1 + 1] - s[(y1 + 1) * W + x0] + s[y0 * W + x0]; // inclusivo
 
-  // 1) Componentes conexos (4 vizinhos) das células de quadro.
-  const seen = new Uint8Array(cw * ch);
-  const stack: number[] = [];
-  for (let s = 0; s < panel.length; s++) {
-    if (!panel[s] || seen[s]) continue;
-    let minX = cw, minY = ch, maxX = 0, maxY = 0, area = 0, txt = 0;
-    stack.push(s);
-    seen[s] = 1;
-    while (stack.length) {
-      const c = stack.pop()!;
-      const cx = c % cw, cy = (c / cw) | 0;
-      area++;
-      txt += text[c];
-      if (cx < minX) minX = cx;
-      if (cx > maxX) maxX = cx;
-      if (cy < minY) minY = cy;
-      if (cy > maxY) maxY = cy;
-      for (const n of [cx > 0 ? c - 1 : -1, cx < cw - 1 ? c + 1 : -1, cy > 0 ? c - cw : -1, cy < ch - 1 ? c + cw : -1]) {
-        if (n >= 0 && panel[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+  const minW = Math.ceil(MIN_W / CELL), minH = Math.ceil(MIN_H / CELL), maxH = Math.floor(MAX_H / CELL);
+  const cands: Cand[] = [];
+  const good = new Uint8Array(cw);
+
+  for (let y0 = 0; y0 < ch - minH; y0++) {
+    for (let y1 = y0 + minH - 1; y1 < Math.min(ch, y0 + maxH); y1++) {
+      const h = y1 - y0 + 1;
+      // colunas "boas": ≥55% de células de quadro ao longo da altura
+      let any = false;
+      for (let x = 0; x < cw; x++) {
+        const g = box(sumP, x, y0, x, y1) >= h * 0.55 ? 1 : 0;
+        good[x] = g;
+        if (g) any = true;
+      }
+      if (!any) continue;
+      let x = 0;
+      while (x < cw) {
+        if (!good[x]) { x++; continue; }
+        // corrida de colunas boas, tolerando vãos de até 3 células (ícone, linhas coloridas)
+        let xa = x, xb = x, gap = 0;
+        for (let k = x + 1; k < cw; k++) {
+          if (good[k]) { xb = k; gap = 0; } else if (++gap > 3) break;
+        }
+        x = xb + 1;
+        const w = xb - xa + 1;
+        if (w < minW) continue;
+        const area = w * h;
+        const dens = box(sumP, xa, y0, xb, y1) / area;
+        if (dens < 0.72) continue;
+        // Bordas firmes: logo fora do retângulo a cor precisa acabar (senão ele é só um pedaço de algo maior).
+        const rowOut = (yy: number) => (yy < 0 || yy >= ch ? 0 : box(sumP, xa, yy, xb, yy) / w);
+        const colOut = (xx: number) => (xx < 0 || xx >= cw ? 0 : box(sumP, xx, y0, xx, y1) / h);
+        if (rowOut(y0 - 1) > 0.5 || rowOut(y1 + 1) > 0.5 || colOut(xa - 1) > 0.5 || colOut(xb + 1) > 0.5) continue;
+        // E as bordas internas precisam ter quadro (a primeira/última linha e coluna não podem ser vazias).
+        const rowIn = (yy: number) => box(sumP, xa, yy, xb, yy) / w;
+        const colIn = (xx: number) => box(sumP, xx, y0, xx, y1) / h;
+        if (Math.max(rowIn(y0), rowIn(y0 + 1)) < 0.55 || Math.max(rowIn(y1), rowIn(y1 - 1)) < 0.55 || Math.max(colIn(xa), colIn(xa + 1)) < 0.55 || Math.max(colIn(xb), colIn(xb - 1)) < 0.55) continue;
+        // Sem paredes por dentro: uma moldura longa cortando o retângulo ao meio indica duas caixas coladas.
+        let cut = false;
+        for (let yy = y0 + 3; yy <= y1 - 3 && !cut; yy++) if (box(sumWh, xa, yy, xb, yy) / w >= 0.6) cut = true;
+        for (let xx = xa + 3; xx <= xb - 3 && !cut; xx++) if (box(sumWv, xx, y0, xx, y1) / h >= 0.6) cut = true;
+        if (cut) continue;
+        // Um quadro de item sempre tem texto dentro.
+        const txt = box(sumT, xa, y0, xb, y1) / area;
+        if (txt < 0.03) continue;
+        const wPx = w * CELL, hPx = h * CELL;
+        if (wPx > width * 0.85 && hPx > height * 0.85) continue; // a imagem inteira já é o quadro (ou cena toda escura)
+        cands.push({ rect: { x: xa * CELL, y: y0 * CELL, w: wPx, h: hPx }, score: area * dens });
       }
     }
-    accept(minX, minY, maxX - minX + 1, maxY - minY + 1, area, txt);
   }
 
-  // 2) Quando um quadro se sobrepõe a outra janela escura (ex.: tooltip sobre o baú), os componentes se fundem:
-  //    extrai os maiores retângulos densos, um a um.
-  const work = Uint8Array.from(panel);
-  for (let k = 0; k < 4; k++) {
-    const best = largestRect(work, cw, ch);
-    if (!best || best.w * best.h < 40) break;
-    let area = 0, txt = 0;
-    for (let y = best.y; y < best.y + best.h; y++) for (let x = best.x; x < best.x + best.w; x++) { area++; txt += text[y * cw + x]; work[y * cw + x] = 0; }
-    accept(best.x, best.y, best.w, best.h, area, txt);
+  // Seleção gulosa: maiores primeiro, sem sobreposição relevante.
+  cands.sort((a, b) => b.score - a.score);
+  const picked: Cand[] = [];
+  for (const c of cands) {
+    if (picked.length >= 4) break;
+    if (picked.some((p) => overlap(p.rect, c.rect) > 0.3)) continue;
+    picked.push(c);
   }
-
-  return out;
+  return picked.map((c) => ({ rect: snap(img, isPanel, c.rect), score: c.score }));
 }
 
-/** Ajusta as bordas ao pixel e inclui a moldura (alguns pixels além do fundo). */
-function refine(img: Pixels, isPanel: Profile, r: Rect): Rect {
-  const { data, width, height } = img;
-  const ratioRow = (y: number, x0: number, x1: number) => {
-    let n = 0;
-    for (let x = x0; x < x1; x++) { const i = (y * width + x) * 4; if (isPanel(data[i], data[i + 1], data[i + 2])) n++; }
-    return n / Math.max(1, x1 - x0);
-  };
-  const ratioCol = (x: number, y0: number, y1: number) => {
-    let n = 0;
-    for (let y = y0; y < y1; y++) { const i = (y * width + x) * 4; if (isPanel(data[i], data[i + 1], data[i + 2])) n++; }
-    return n / Math.max(1, y1 - y0);
-  };
-  let x0 = r.x, y0 = r.y, x1 = Math.min(width, r.x + r.w), y1 = Math.min(height, r.y + r.h);
-  const T = 0.5;
-  while (y0 > 0 && ratioRow(y0 - 1, x0, x1) >= T) y0--;
-  while (y0 < y1 - 1 && ratioRow(y0, x0, x1) < T) y0++;
-  while (y1 < height && ratioRow(y1, x0, x1) >= T) y1++;
-  while (y1 > y0 + 1 && ratioRow(y1 - 1, x0, x1) < T) y1--;
-  while (x0 > 0 && ratioCol(x0 - 1, y0, y1) >= T) x0--;
-  while (x0 < x1 - 1 && ratioCol(x0, y0, y1) < T) x0++;
-  while (x1 < width && ratioCol(x1, y0, y1) >= T) x1++;
-  while (x1 > x0 + 1 && ratioCol(x1 - 1, y0, y1) < T) x1--;
-  // Cada lado usa a moldura quando ela é achada (limite exato); senão, a borda por cor + uma folga de 3 px.
-  const f = snapFrame(img, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-  const pad = 3;
-  const nx0 = f.left ?? Math.max(0, x0 - pad), ny0 = f.top ?? Math.max(0, y0 - pad);
-  const nx1 = f.right !== undefined ? f.right + 1 : Math.min(width, x1 + pad);
-  const ny1 = f.bottom !== undefined ? f.bottom + 1 : Math.min(height, y1 + pad);
-  return { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
-}
-
-function iou(a: Rect, b: Rect): number {
+/** Fração da área do menor retângulo que está dentro do outro (detecta "um dentro do outro" e quase iguais). */
+function overlap(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   if (w <= 0 || h <= 0) return 0;
-  return (w * h) / (a.w * a.h + b.w * b.h - w * h);
-}
-
-/** Maior retângulo só de 1s (algoritmo do histograma), em células. */
-function largestRect(grid: Uint8Array, w: number, h: number): Rect | null {
-  const heights = new Int32Array(w);
-  let best: Rect | null = null, bestArea = 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) heights[x] = grid[y * w + x] ? heights[x] + 1 : 0;
-    const st: number[] = [];
-    for (let x = 0; x <= w; x++) {
-      const cur = x === w ? 0 : heights[x];
-      while (st.length && heights[st[st.length - 1]] >= cur) {
-        const top = st.pop()!;
-        const hh = heights[top];
-        const left = st.length ? st[st.length - 1] + 1 : 0;
-        const ww = x - left;
-        if (hh * ww > bestArea) { bestArea = hh * ww; best = { x: left, y: y - hh + 1, w: ww, h: hh }; }
-      }
-      st.push(x);
-    }
-  }
-  return best;
+  return (w * h) / Math.min(a.w * a.h, b.w * b.h);
 }
 
 /**
- * O quadro do jogo tem uma moldura fina (1 px) mais clara que o fundo. Quando o quadro está colado em outra janela
- * escura (e a detecção por cor junta as duas), a moldura marca o limite real. Cada lado é independente.
+ * Ajuste fino ao pixel: cada lado procura, perto da borda aproximada, a moldura do quadro (linha de 1–2 px que
+ * contrasta com o interior). Sem moldura achada, mantém a borda da grade com uma folga pequena.
  */
-function snapFrame(img: Pixels, r: Rect): { top?: number; bottom?: number; left?: number; right?: number } {
+function snap(img: Pixels, isPanel: Profile, r: Rect): Rect {
   const { data, width, height } = img;
   const L = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+    if (x < 0 || y < 0 || x >= width || y >= height) return -1;
     const i = (y * width + x) * 4;
     return luma(data[i], data[i + 1], data[i + 2]);
   };
-  const bright = (v: number, a: number, b: number) => v >= 40 && v <= 180 && v - a > 20 && v - b > 20;
-  const hLine = (y: number) => { // linha horizontal clara em quase toda a largura
-    let n = 0, t = 0;
-    for (let x = r.x + 4; x < r.x + r.w - 4; x += 2) { t++; if (bright(L(x, y), L(x, y - 2), L(x, y + 2))) n++; }
-    return t > 0 && n / t >= 0.7;
+  const P = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    const i = (y * width + x) * 4;
+    return isPanel(data[i], data[i + 1], data[i + 2]);
   };
-  const vLine = (x: number) => {
-    let n = 0, t = 0;
-    for (let y = r.y + 4; y < r.y + r.h - 4; y += 2) { t++; if (bright(L(x, y), L(x - 2, y), L(x + 2, y))) n++; }
-    return t > 0 && n / t >= 0.7;
+  const R = 7; // procura ± R px em volta da borda da grade
+  const x0 = r.x, x1 = r.x + r.w - 1, y0 = r.y, y1 = r.y + r.h - 1;
+  const span = (a: number, b: number) => { const o: number[] = []; for (let v = a + 6; v <= b - 6; v += 2) o.push(v); return o; };
+  const xs = span(x0, x1), ys = span(y0, y1);
+
+  // Linha de moldura: pixel que difere do interior (dentro) E do exterior em pelo menos `d` de luma, na maior parte do trecho.
+  const hFrame = (y: number, inward: 1 | -1) => {
+    let n = 0;
+    for (const x of xs) {
+      const v = L(x, y), inside = L(x, y + inward * 2), outside = L(x, y - inward * 2);
+      if (v >= 0 && inside >= 0 && Math.abs(v - inside) > 12 && (outside < 0 || Math.abs(v - outside) > 12 || !P(x, y - inward * 2))) n++;
+    }
+    return xs.length > 0 && n / xs.length >= 0.7;
   };
-  const out: { top?: number; bottom?: number; left?: number; right?: number } = {};
-  for (let y = r.y; y < r.y + r.h * 0.5; y++) if (hLine(y)) { out.top = y; break; }
-  for (let y = r.y + r.h - 1; y > r.y + r.h * 0.5; y--) if (hLine(y)) { out.bottom = y; break; }
-  for (let x = r.x; x < r.x + r.w * 0.5; x++) if (vLine(x)) { out.left = x; break; }
-  for (let x = r.x + r.w - 1; x > r.x + r.w * 0.5; x--) if (vLine(x)) { out.right = x; break; }
-  return out;
+  const vFrame = (x: number, inward: 1 | -1) => {
+    let n = 0;
+    for (const y of ys) {
+      const v = L(x, y), inside = L(x + inward * 2, y), outside = L(x - inward * 2, y);
+      if (v >= 0 && inside >= 0 && Math.abs(v - inside) > 12 && (outside < 0 || Math.abs(v - outside) > 12 || !P(x - inward * 2, y))) n++;
+    }
+    return ys.length > 0 && n / ys.length >= 0.7;
+  };
+  const find = (center: number, test: (v: number) => boolean, outwardFirst: -1 | 1): number | null => {
+    // prefere a moldura mais externa dentro da janela (o quadro inclui a moldura)
+    for (let d = R; d >= -R; d--) { const v = center + outwardFirst * d; if (test(v)) return v; }
+    return null;
+  };
+  const top = find(y0, (y) => hFrame(y, 1), -1);
+  const bottom = find(y1, (y) => hFrame(y, -1), 1);
+  const left = find(x0, (x) => vFrame(x, 1), -1);
+  const right = find(x1, (x) => vFrame(x, -1), 1);
+  const pad = 2;
+  const nx0 = left ?? Math.max(0, x0 - pad), ny0 = top ?? Math.max(0, y0 - pad);
+  const nx1 = right ?? Math.min(width - 1, x1 + pad), ny1 = bottom ?? Math.min(height - 1, y1 + pad);
+  return { x: nx0, y: ny0, w: nx1 - nx0 + 1, h: ny1 - ny0 + 1 };
+}
+
+/** Marca pixels de linhas finas e longas (≥24 px): mais escuras ou mais claras que os dois lados. */
+function markWalls(img: Pixels, wallH: Uint8Array, wallV: Uint8Array) {
+  const { data, width, height } = img;
+  const L = (x: number, y: number) => { const i = (y * width + x) * 4; return luma(data[i], data[i + 1], data[i + 2]); };
+  const MIN_RUN = 24, D = 12;
+  for (let y = 2; y < height - 2; y++) {
+    let run = 0;
+    for (let x = 0; x <= width; x++) {
+      let line = false;
+      if (x < width) {
+        const v = L(x, y), a = L(x, y - 2), b = L(x, y + 2);
+        line = (v - a) * (v - b) > 0 && Math.min(Math.abs(v - a), Math.abs(v - b)) > D;
+      }
+      if (line) run++;
+      else { if (run >= MIN_RUN) for (let k = x - run; k < x; k++) wallH[y * width + k] = 1; run = 0; }
+    }
+  }
+  for (let x = 2; x < width - 2; x++) {
+    let run = 0;
+    for (let y = 0; y <= height; y++) {
+      let line = false;
+      if (y < height) {
+        const v = L(x, y), a = L(x - 2, y), b = L(x + 2, y);
+        line = (v - a) * (v - b) > 0 && Math.min(Math.abs(v - a), Math.abs(v - b)) > D;
+      }
+      if (line) run++;
+      else { if (run >= MIN_RUN) for (let k = y - run; k < y; k++) wallV[k * width + x] = 1; run = 0; }
+    }
+  }
 }

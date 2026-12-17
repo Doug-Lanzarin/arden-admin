@@ -69,7 +69,8 @@ export function BulkImportModal({ open, onClose, onSaved }: { open: boolean; onC
       try {
         const cropped = await autoCrop(row.original);
         reader.current ??= createItemReader();
-        const g = await reader.current.read(cropped.file);
+        // Sem quadro achado, ler o print inteiro só gera lixo: espera o recorte manual.
+        const g = cropped.status === "manual" ? {} : await reader.current.read(cropped.file);
         if (!alive.current) return;
         URL.revokeObjectURL(row.preview);
         patch(row.id, {
@@ -225,13 +226,13 @@ export function BulkImportModal({ open, onClose, onSaved }: { open: boolean; onC
           if (!r) return;
           URL.revokeObjectURL(r.preview);
           patch(r.id, { file: f, preview: URL.createObjectURL(f), manual: false, note: null, state: "processing" });
-          // relê o texto do recorte ajustado (só preenche o que ainda está vazio)
+          // relê o texto do recorte ajustado: o que foi lido agora substitui o valor antigo (que veio do print inteiro/errado)
           queue.current = queue.current.then(async () => {
             try {
               reader.current ??= createItemReader();
               const g = await reader.current.read(f);
               if (!alive.current) return;
-              setRows((rs) => rs.map((x) => x.id !== r.id ? x : { ...x, state: "ready", classGroup: x.classGroup || g.classGroup || "", subclass: x.subclass || g.subclass || "", category: x.category || g.category || "", level: x.level || (g.level ? String(g.level) : ""), description: x.description || g.name || "" }));
+              setRows((rs) => rs.map((x) => x.id !== r.id ? x : { ...x, state: "ready", note: !g.level && !g.classGroup ? "Não consegui ler os dados deste recorte: confira à mão." : null, classGroup: g.classGroup ?? x.classGroup, subclass: g.classGroup ? g.subclass ?? "" : x.subclass, category: g.category ?? x.category, level: g.level ? String(g.level) : x.level, description: g.name ?? x.description }));
             } catch {
               if (alive.current) patch(r.id, { state: "ready" });
             }
