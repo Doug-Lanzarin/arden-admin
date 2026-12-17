@@ -419,8 +419,7 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
     assert.equal(h.transactions[0].member.name, "T-Aragorn II");
     assert.equal((await call("GET", "/api/vault/transactions?type=LOAN&q=T-Espada")).json.total, 1);
   });
-  it("histórico impede excluir item, personagem e membro", async () => {
-    assert.equal((await call("DELETE", `/api/vault/items/${itemId}`)).status, 409);
+  it("histórico impede excluir personagem e membro", async () => {
     assert.equal((await call("DELETE", `/api/characters/${charId}`)).status, 409);
     assert.equal((await call("DELETE", `/api/members/${memberId}`)).status, 409);
     // personagem sem histórico pode ser removido
@@ -430,6 +429,14 @@ describe("baú: itens, empréstimo, devolução, histórico", () => {
   it("item sem histórico pode ser excluído", async () => {
     const i = (await call("POST", "/api/vault/items", { name: "T-Lixo", classGroup: "ARQUEIRO", level: 10 })).json.item;
     assert.equal((await call("DELETE", `/api/vault/items/${i.id}`)).status, 200);
+  });
+  it("item com histórico pode ser excluído (devolvido) e leva o histórico junto", async () => {
+    const i = (await call("POST", "/api/vault/items", { name: "T-ComHistorico", classGroup: "ARQUEIRO", level: 11 })).json.item;
+    assert.equal((await call("POST", `/api/vault/items/${i.id}/loan`, { characterId: charId })).status, 200);
+    assert.equal((await call("DELETE", `/api/vault/items/${i.id}`)).status, 409); // emprestado: bloqueado
+    assert.equal((await call("POST", `/api/vault/items/${i.id}/return`, {})).status, 200);
+    assert.equal((await call("DELETE", `/api/vault/items/${i.id}`)).status, 200);
+    assert.equal((await call("GET", "/api/vault/transactions?q=T-ComHistorico")).json.total, 0);
   });
   it("dashboard reflete os números", async () => {
     const d = (await call("GET", "/api/dashboard")).json;

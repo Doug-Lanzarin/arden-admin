@@ -34,9 +34,7 @@ export const DELETE = api<P>(async (req, ctx) => {
   const item = await db.vaultItem.findUnique({ where: { id } });
   if (!item) throw notFound("Item");
   if (item.status === "LOANED") throw conflict("Item emprestado não pode ser excluído. Registre a devolução primeiro.");
-  if ((await db.vaultTransaction.count({ where: { itemId: id } })) > 0) {
-    throw conflict("Este item possui histórico de movimentações e não pode ser excluído, para preservar os registros.");
-  }
+  // O histórico do item (FK em cascata) é removido junto com ele; membros e personagens continuam protegidos.
   await db.vaultItem.delete({ where: { id } });
   await deleteImage(item.imagePublicId);
   notifyVault({ type: "removed", item });

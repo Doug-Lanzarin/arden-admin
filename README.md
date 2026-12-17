@@ -39,7 +39,7 @@ tests/api.test.ts    testes de integração da API
 
 - Empréstimo e devolução são **transações** com atualização condicional; 6 empréstimos simultâneos do mesmo item resultam em exatamente 1 sucesso (testado).
 - *Check constraint* no banco: item `LOANED` ⇔ tem personagem e data; `AVAILABLE` ⇔ não tem.
-- O histórico é **imutável**: FKs com `ON DELETE RESTRICT`. Não é possível excluir membro, personagem ou item que tenha movimentações, nem membro/personagem com item emprestado. A mensagem explica o motivo.
+- O histórico é **imutável**: FKs com `ON DELETE RESTRICT`. Não é possível excluir membro ou personagem que tenha movimentações, nem membro/personagem com item emprestado. **Itens** podem ser excluídos mesmo com histórico (as movimentações do item somem com ele, FK em cascata), exceto enquanto emprestados. A mensagem explica o motivo.
 - Cada membro tem uma ou mais **contas** de jogo (Conta 1, Conta 2…) e cada personagem pertence a uma conta. Todo membro nasce com a Conta 1; só é possível excluir uma conta vazia, e nunca a única do membro. O dashboard mostra o total de contas.
 - Itens não têm campo de nome: o nome é gerado, como **Arma de Guerreiro (Cavaleiro) - Level 50**. Itens antigos com nome próprio o mantêm. O **level** (1 a 60) e a **classe** são obrigatórios.
 - Cada item tem **classe** (obrigatória: Guerreiro, Arqueiro ou Feiticeiro) e **subclasse** opcional. Item sem subclasse vale para toda a classe e aparece no filtro de qualquer subclasse dela. Filtrar só pela classe mostra apenas os itens gerais da classe (um item de Cavaleiro não serve para Bárbaro); o banco garante que a subclasse pertence à classe.
@@ -147,4 +147,4 @@ O plano gratuito do Neon mantém um histórico de restauração curto. Considere
 
 - Cloudinary gratuito: créditos mensais suficientes para centenas de imagens pequenas.
 - `npm audit` aponta avisos apenas na CLI do Prisma (ferramenta de build, não executa em produção).
-- Itens, membros e personagens com histórico não podem ser excluídos (decisão deliberada para preservar o histórico).
+- Membros e personagens com histórico não podem ser excluídos (decisão deliberada para preservar o histórico). Itens podem, e levam o próprio histórico junto.

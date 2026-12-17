@@ -232,7 +232,7 @@ export default function VaultPage() {
         onClose={() => setDel(null)}
         onConfirm={remove}
         title="Excluir item"
-        description={<>Excluir <strong className="text-ink">{del?.name}</strong>? Itens com histórico de movimentações não podem ser excluídos.</>}
+        description={<>Excluir <strong className="text-ink">{del?.name}</strong>? O histórico de empréstimos e devoluções deste item também será apagado. Item emprestado não pode ser excluído.</>}
         confirmLabel="Excluir"
         danger
         loading={busy}

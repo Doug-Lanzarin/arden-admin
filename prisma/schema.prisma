@@ -121,7 +121,7 @@ model VaultTransaction {
   type        TransactionType
   notes       String?
   createdAt   DateTime        @default(now())
-  item        VaultItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  item        VaultItem       @relation(fields: [itemId], references: [id], onDelete: Cascade)
   character   Character       @relation(fields: [characterId], references: [id], onDelete: Restrict)
   member      Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
 
