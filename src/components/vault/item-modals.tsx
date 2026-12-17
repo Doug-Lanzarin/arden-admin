@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
+import { ImageCropModal, needsCrop } from "@/components/vault/image-crop-modal";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
 import { ALLOWED_IMAGE_TYPES, CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, MAX_IMAGE_BYTES, SUBCLASS_LABEL, type ClassGroupValue } from "@/lib/constants";
 
@@ -19,6 +20,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   const [form, setForm] = useState({ name: "", category: "", description: "", level: "", classGroup: "" as ClassGroupValue | "", subclass: "" });
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [cropping, setCropping] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -39,10 +41,17 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function pick(f: File | undefined) {
+  async function pick(f: File | undefined) {
     if (!f) return;
     if (!ALLOWED_IMAGE_TYPES.includes(f.type)) return setErrors({ image: "Formato não suportado. Use JPG, PNG, WEBP ou GIF." });
-    if (f.size > MAX_IMAGE_BYTES) return setErrors({ image: "Imagem muito grande (máximo 5 MB)." });
+    setErrors({});
+    // Prints de tela inteira passam pelo recorte (o tamanho é conferido depois, já recortado).
+    if (await needsCrop(f)) return setCropping(f);
+    acceptFile(f);
+  }
+
+  function acceptFile(f: File) {
+    if (f.size > MAX_IMAGE_BYTES) return setErrors({ image: "Imagem muito grande (máximo 5 MB). Tente recortar só o quadro do item." });
     setErrors({});
     setFile(f);
     setRemoveImage(false);
@@ -94,6 +103,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   const shown = preview ?? (removeImage ? null : item?.imageUrl ?? null);
 
   return (
+    <>
     <Modal open={open} onClose={onClose} title={item ? "Editar item" : "Novo item"} description={item ? item.name : "O nome é gerado pela classe, subclasse, tipo e level."}>
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -162,6 +172,8 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
         </div>
       </form>
     </Modal>
+    <ImageCropModal file={cropping} onCancel={() => setCropping(null)} onConfirm={(f) => { setCropping(null); acceptFile(f); }} />
+    </>
   );
 }
 
