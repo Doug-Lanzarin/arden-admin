@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/modal";
 import { ItemTags, itemExtraDescription, itemTitle } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading } from "@/components/ui/states";
 import { ApiError, request, useApi } from "@/lib/client";
-import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
+import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
 
 type PublicItem = {
   id: string;
@@ -107,6 +107,8 @@ export default function PublicItemsPage() {
   const [classGroup, setClassGroup] = useState<ClassGroupValue | "">("");
   const [subclass, setSubclass] = useState<SubclassValue | "">("");
   const [category, setCategory] = useState("");
+  const [levelMin, setLevelMin] = useState("");
+  const [levelMax, setLevelMax] = useState("");
   const [req, setReq] = useState<PublicItem | null>(null);
 
   useEffect(() => {
@@ -116,10 +118,12 @@ export default function PublicItemsPage() {
   // Mesma regra do painel: classe sozinha = só itens gerais da classe; subclasse inclui os gerais da classe-mãe.
   const items = useMemo(() => (data?.items ?? []).filter((i) => {
     if (category && i.category !== category) return false;
+    if (levelMin && (i.level ?? 0) < Number(levelMin)) return false;
+    if (levelMax && (i.level ?? 0) > Number(levelMax)) return false;
     if (subclass) return i.subclass === subclass || (i.subclass === null && i.classGroup === SUBCLASS_PARENT[subclass]);
     if (classGroup) return i.classGroup === classGroup && i.subclass === null;
     return true;
-  }), [data, classGroup, subclass, category]);
+  }), [data, classGroup, subclass, category, levelMin, levelMax]);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
@@ -131,7 +135,7 @@ export default function PublicItemsPage() {
         <p className="mx-auto mt-3 max-w-md text-sm text-muted">Escolha um item e peça emprestado informando o nome exato do seu personagem. A liderança aprova o pedido.</p>
       </div>
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Select aria-label="Classe" value={classGroup} onChange={(e) => { setClassGroup(e.target.value as ClassGroupValue | ""); setSubclass(""); }}>
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((g) => <option key={g} value={g}>{CLASS_LABEL[g]}</option>)}
@@ -147,6 +151,14 @@ export default function PublicItemsPage() {
         <Select aria-label="Tipo" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Todos os tipos</option>
           {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+        <Select aria-label="Level mínimo" value={levelMin} onChange={(e) => { const v = e.target.value; setLevelMin(v); if (v && levelMax && Number(levelMax) < Number(v)) setLevelMax(v); }}>
+          <option value="">Level de</option>
+          {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
+        </Select>
+        <Select aria-label="Level máximo" value={levelMax} onChange={(e) => { const v = e.target.value; setLevelMax(v); if (v && levelMin && Number(levelMin) > Number(v)) setLevelMin(v); }}>
+          <option value="">até</option>
+          {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
         </Select>
       </div>
 
