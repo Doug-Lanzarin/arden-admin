@@ -20,7 +20,7 @@ function Thumb({ item, className, onClick }: { item: ItemDTO; className?: string
     <div className={cn("flex items-center justify-center overflow-hidden bg-bg/70", className)}>
       {item.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.imageUrl} alt={item.name} loading="lazy" onClick={onClick} className={cn("h-full w-full object-cover", onClick && "cursor-zoom-in")} />
+        <img src={item.imageUrl} alt={item.name} loading="lazy" onClick={onClick} className={cn("h-full w-full object-contain", onClick && "cursor-zoom-in")} />
       ) : (
         <ImageOff className="h-6 w-6 text-line-strong" aria-label="Sem imagem" />
       )}

@@ -182,7 +182,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
           <div className="flex items-center gap-3">
             <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-strong bg-bg/60">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {shown ? <img src={shown} alt="Pré-visualização" className="h-full w-full object-cover" /> : <ImagePlus className="h-6 w-6 text-line-strong" />}
+              {shown ? <img src={shown} alt="Pré-visualização" className="h-full w-full object-contain" /> : <ImagePlus className="h-6 w-6 text-line-strong" />}
             </div>
             <div className="flex flex-wrap gap-2">
               <input ref={input} type="file" accept={ALLOWED_IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />

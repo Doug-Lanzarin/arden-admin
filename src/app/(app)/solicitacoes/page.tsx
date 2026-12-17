@@ -95,7 +95,7 @@ export default function LoanRequestsPage() {
                   <div className="flex min-w-0 gap-3">
                     <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black/40">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {r.item.imageUrl ? <img src={r.item.imageUrl} alt="" className="h-full w-full object-cover" /> : <ImageOff className="h-5 w-5 text-line-strong" />}
+                      {r.item.imageUrl ? <img src={r.item.imageUrl} alt="" className="h-full w-full object-contain" /> : <ImageOff className="h-5 w-5 text-line-strong" />}
                     </div>
                     <div className="min-w-0">
                       <h2 className="font-medium">{r.item.name}</h2>
