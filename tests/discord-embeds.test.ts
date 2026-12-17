@@ -28,6 +28,10 @@ describe("vitrine do Discord", () => {
     ]);
     assert.deepEqual(sorted.map((i) => `${i.status[0]}${i.level}`), ["A40", "A10", "L60", "L30"]);
   });
+  it("usa o nome real do item (descrição) quando existe", () => {
+    const [e] = buildShowcaseEmbeds([mk({ subclass: "BARBARO", level: 54, description: "Two handed golem claw spear de Aço Tratado (Excelente)\noutra linha" })], NOW);
+    assert.equal(e.description.split("\n")[0], "✅ Two handed golem claw spear de Aço Tratado (Excelente) — Arma · Lv 54 (Bárbaro)");
+  });
   it("formata as linhas de disponível e emprestado, só com o nome do personagem", () => {
     const [e] = buildShowcaseEmbeds([
       mk({ subclass: "CAVALEIRO", level: 55 }),

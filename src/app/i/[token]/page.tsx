@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
-import { CLASS_LABEL, SUBCLASS_LABEL } from "@/lib/constants";
+import { ItemTags, itemExtraDescription, itemTitle } from "@/components/ui/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,6 @@ export default async function SharedItemPage({ params }: { params: Promise<{ tok
       </main>
     );
   }
-  const klass = item.classGroup ? `${CLASS_LABEL[item.classGroup]}${item.subclass ? ` · ${SUBCLASS_LABEL[item.subclass]}` : ""}` : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col items-center px-4 py-8">
       <p className="font-display text-sm tracking-[0.3em] text-accent-strong">ARDEN</p>
@@ -46,9 +45,9 @@ export default async function SharedItemPage({ params }: { params: Promise<{ tok
           <div className="flex h-48 items-center justify-center text-sm text-muted">Sem imagem</div>
         )}
         <div className="space-y-1 p-5">
-          <h1 className="font-display text-lg text-accent-strong">{item.name}</h1>
-          <p className="text-xs uppercase tracking-widest text-muted">{[item.category, klass, item.level ? `Level ${item.level}` : null].filter(Boolean).join(" · ")}</p>
-          {item.description && <p className="whitespace-pre-line pt-2 text-sm text-ink">{item.description}</p>}
+          <h1 className="font-display text-lg text-accent-strong">{itemTitle(item)}</h1>
+          <div className="pt-1"><ItemTags item={item} /></div>
+          {itemExtraDescription(item) && <p className="whitespace-pre-line pt-2 text-sm text-ink">{itemExtraDescription(item)}</p>}
         </div>
       </div>
     </main>

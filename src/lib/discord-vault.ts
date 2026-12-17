@@ -49,7 +49,7 @@ let chain: Promise<unknown> = Promise.resolve();
 export async function loadShowcaseItems(): Promise<ShowcaseItem[]> {
   const rows = await db.vaultItem.findMany({
     select: {
-      name: true, nameIsAuto: true, category: true, level: true, classGroup: true, subclass: true, status: true, loanedAt: true,
+      name: true, nameIsAuto: true, description: true, category: true, level: true, classGroup: true, subclass: true, status: true, loanedAt: true,
       currentCharacter: { select: { name: true } },
     },
   });
@@ -145,7 +145,7 @@ export async function alertOverdueLoans(now: Date = new Date()): Promise<{ alert
   try {
     const overdue = await db.vaultItem.findMany({
       where: { status: "LOANED", loanedAt: { lt: limit }, OR: [{ loanAlertedAt: null }, { loanAlertedAt: { lt: weekAgo } }] },
-      select: { id: true, name: true, nameIsAuto: true, category: true, level: true, classGroup: true, subclass: true, loanedAt: true, currentCharacter: { select: { name: true } } },
+      select: { id: true, name: true, nameIsAuto: true, description: true, category: true, level: true, classGroup: true, subclass: true, loanedAt: true, currentCharacter: { select: { name: true } } },
       orderBy: { loanedAt: "asc" },
     });
     const rows = overdue.filter((i) => i.loanedAt && i.currentCharacter);

@@ -4,7 +4,7 @@ import { CheckCircle2, HandCoins, ImageOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import { ItemClassBadge } from "@/components/ui/badges";
+import { ItemTags, itemExtraDescription, itemTitle } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading } from "@/components/ui/states";
 import { ApiError, request, useApi } from "@/lib/client";
 import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
@@ -163,9 +163,9 @@ export default function PublicItemsPage() {
                 ) : <ImageOff className="h-8 w-8 text-line-strong" />}
               </div>
               <div className="flex flex-1 flex-col gap-2 p-4">
-                <h2 className="font-medium text-ink">{i.name}</h2>
-                <ItemClassBadge item={i} />
-                {i.description && <p className="line-clamp-2 text-xs text-muted">{i.description}</p>}
+                <h2 className="font-medium text-ink">{itemTitle(i)}</h2>
+                <ItemTags item={i} />
+                {itemExtraDescription(i) && <p className="line-clamp-2 whitespace-pre-line text-xs text-muted">{itemExtraDescription(i)}</p>}
                 <div className="flex-1" />
                 <Button variant="primary" size="sm" className="mt-auto w-full" onClick={() => setReq(i)}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>
               </div>

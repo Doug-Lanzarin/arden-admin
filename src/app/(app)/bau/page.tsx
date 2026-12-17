@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
-import { ItemClassBadge, StatusBadge } from "@/components/ui/badges";
+import { ItemClassBadge, ItemTags, StatusBadge, itemTitle } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { BulkImportModal } from "@/components/vault/bulk-import-modal";
 import { ItemFormModal, LoanModal, ReturnModal, ShareModal } from "@/components/vault/item-modals";
@@ -169,13 +169,8 @@ export default function VaultPage() {
             <article key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
               <Thumb item={i} className="aspect-[4/3] sm:aspect-square" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
               <div className="flex flex-1 flex-col gap-2 p-3">
-                <div>
-                  <h3 className="font-medium leading-tight">{i.name}</h3>
-                  {(i.category || (i.level && !i.nameIsAuto)) && (
-                    <p className="mt-0.5 text-xs text-muted">{[i.category, i.level && !i.nameIsAuto ? `Level ${i.level}` : null].filter(Boolean).join(" · ")}</p>
-                  )}
-                </div>
-                <ItemClassBadge item={i} />
+                <h3 className="font-medium leading-tight">{itemTitle(i)}</h3>
+                <ItemTags item={i} />
                 <StatusBadge status={i.status} />
                 <Holder item={i} />
                 <div className="mt-auto flex items-center gap-1 pt-2">{actions(i)}</div>
@@ -204,8 +199,7 @@ export default function VaultPage() {
                     <div className="flex items-center gap-3">
                       <Thumb item={i} className="h-10 w-10 shrink-0 rounded border border-line" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
                       <div>
-                        <div className="font-medium">{i.name}</div>
-                        {i.description && <div className="line-clamp-1 max-w-xs text-xs text-muted">{i.description}</div>}
+                        <div className="font-medium">{itemTitle(i)}</div>
                       </div>
                     </div>
                   </td>

@@ -10,6 +10,7 @@ export const LIMITS = { embeds: 10, description: 4096, total: 6000, content: 200
 export type ShowcaseItem = {
   name: string;
   nameIsAuto: boolean;
+  description?: string | null; // nome real do item no jogo (ex.: "Florete cavaleiro de elite de Aço-liga (Excelente)")
   category: string | null;
   level: number | null;
   classGroup: ClassGroupValue | null;
@@ -34,8 +35,17 @@ export const dayMonth = (d: Date) => fmt(d, { day: "2-digit", month: "2-digit" }
 export const dayMonthTime = (d: Date) => `${dayMonth(d)} ${fmt(d, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 
 /** Nome curto: itens com nome gerado já repetem classe e level, então usa só o tipo; nome próprio é mantido. */
-export function itemLabel(i: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category">): string {
+export function itemLabel(i: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "description">): string {
+  const d = realName(i);
+  if (d) return d;
   return i.nameIsAuto || !i.name ? (i.category ?? "Item") : i.name;
+}
+
+/** Nome real do item (campo Descrição): primeira linha, sem excesso, ou null. */
+function realName(i: Pick<ShowcaseItem, "description">): string | null {
+  const d = (i.description ?? "").split("\n")[0].replace(/[*_`~|>\\]/g, "").replace(/\s+/g, " ").trim();
+  if (!d) return null;
+  return d.length > 70 ? d.slice(0, 69).trimEnd() + "…" : d;
 }
 
 export function describeClass(i: Pick<ShowcaseItem, "classGroup" | "subclass">): string {
@@ -44,7 +54,9 @@ export function describeClass(i: Pick<ShowcaseItem, "classGroup" | "subclass">):
 }
 
 function line(i: ShowcaseItem): string {
-  const lv = i.level ? ` — Lv ${i.level}` : "";
+  const named = realName(i);
+  // Com o nome real: "Nome — Arma · Lv 60 (Bárbaro)"; sem ele: "Arma — Lv 60 (Bárbaro)".
+  const lv = named ? ` — ${[i.category, i.level ? `Lv ${i.level}` : null].filter(Boolean).join(" · ")}` : i.level ? ` — Lv ${i.level}` : "";
   const sub = i.subclass ? ` (${SUBCLASS_LABEL[i.subclass]})` : "";
   if (i.status === "LOANED") {
     const who = i.characterName ? ` · com ${i.characterName}` : "";
@@ -127,10 +139,10 @@ export function embedsTotalLength(embeds: Embed[]): number {
 
 /* ---------------- Feed de movimentações ---------------- */
 export type VaultEvent =
-  | { type: "created"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "level" | "classGroup" | "subclass"> }
-  | { type: "loaned"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "level" | "classGroup" | "subclass">; characterName: string }
-  | { type: "returned"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "level" | "classGroup" | "subclass"> }
-  | { type: "removed"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "level" | "classGroup" | "subclass"> };
+  | { type: "created"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "description" | "category" | "level" | "classGroup" | "subclass"> }
+  | { type: "loaned"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "description" | "category" | "level" | "classGroup" | "subclass">; characterName: string }
+  | { type: "returned"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "description" | "category" | "level" | "classGroup" | "subclass"> }
+  | { type: "removed"; item: Pick<ShowcaseItem, "name" | "nameIsAuto" | "description" | "category" | "level" | "classGroup" | "subclass"> };
 
 /** Texto da mensagem do feed. */
 export function formatEvent(e: VaultEvent): string {
@@ -173,6 +185,6 @@ export function chunkLines(lines: string[], max = LIMITS.content): string[] {
   return out;
 }
 
-export function overdueLine(i: Pick<ShowcaseItem, "name" | "nameIsAuto" | "category" | "level" | "classGroup" | "subclass">, characterName: string, days: number): string {
+export function overdueLine(i: Pick<ShowcaseItem, "name" | "nameIsAuto" | "description" | "category" | "level" | "classGroup" | "subclass">, characterName: string, days: number): string {
   return `⏰ **${itemLabel(i)}** (${describeClass(i)}${i.level ? `, Lv ${i.level}` : ""}) está com **${characterName}** há ${days} dia${days === 1 ? "" : "s"}`;
 }

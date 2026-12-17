@@ -726,7 +726,7 @@ describe("Discord: vitrine e feed do baú", () => {
     if (!enabled) return t.skip();
     const m = (await call("POST", "/api/members", { name: "T-DC Membro", phone: "+5511966665555" })).json.member;
     const ch = (await call("POST", `/api/members/${m.id}/characters`, { name: "T-DC-Heroi", subclass: "WARLOCK" })).json.character;
-    const item = (await call("POST", "/api/vault/items", { classGroup: "FEITICEIRO", subclass: "WARLOCK", category: "Arma", level: 59, description: "segredo-de-descricao" })).json.item;
+    const item = (await call("POST", "/api/vault/items", { classGroup: "FEITICEIRO", subclass: "WARLOCK", category: "Arma", level: 59, description: "Cajado de teste de Madeira\nsegredo-de-descricao" })).json.item;
     await waitFor(() => feed().some((c) => /Lv 59/.test(text(c))));
     const n0 = feed().length;
 
@@ -750,9 +750,10 @@ describe("Discord: vitrine e feed do baú", () => {
     assert.ok(await waitFor(() => feed().some((c) => text(c).startsWith("🗑️") && /Lv 12/.test(text(c)))));
     assert.ok(await waitFor(() => !descr().includes("Lv 12")));
 
-    // privacidade: nunca telefone, notas, descrição ou nome do membro
+    // privacidade: nunca telefone, notas, nome do membro nem as linhas extras da descrição (só a 1ª linha, o nome do item, vai)
     const everything = JSON.stringify(discordCalls);
     for (const secret of ["5511966665555", "segredo-de-nota", "segredo-de-descricao", "T-DC Membro"]) assert.ok(!everything.includes(secret), secret);
+    assert.ok(everything.includes("Cajado de teste de Madeira"), "nome real do item aparece na vitrine");
   });
   it("aprovar pedido público também vai para o feed", async (t) => {
     if (!enabled) return t.skip();
