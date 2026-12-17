@@ -52,7 +52,8 @@ export function parseItemName(text: string): string | undefined {
   if (stop < 1) return undefined; // sem a linha de "Dano"/"Armadura" não é um quadro de item
   const head = lines.slice(0, stop).slice(-4);
   const cleanFirst = (l: string) => {
-    const tokens = l.replace(/[|\\_]+/g, " ").split(/\s+/).filter(Boolean);
+    // tokens só de símbolos ("|", "]", "/") são ruído do OCR em qualquer posição
+    const tokens = l.replace(/[|\\_]+/g, " ").split(/\s+/).filter((t) => /[\p{L}\d]/u.test(t));
     while (tokens.length > 1 && (tokens[0].length <= 2 || !/[\p{L}\d]/u.test(tokens[0]))) tokens.shift();
     return tokens.join(" ").replace(/[\s:;,.]+$/, "");
   };

@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Copy, ImagePlus, Link2Off, Trash2, Undo2 } from "lucide-react";
+import { Copy, Crop, ImagePlus, Link2Off, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import { ImageCropModal, needsCrop } from "@/components/vault/image-crop-modal";
+import { ImageCropModal } from "@/components/vault/image-crop-modal";
+import { autoCrop } from "@/lib/auto-crop";
 import { readItemFromImage } from "@/lib/item-ocr";
 import { describeGuess } from "@/lib/item-text";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
@@ -23,6 +24,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropping, setCropping] = useState<File | null>(null);
+  const [orig, setOrig] = useState<File | null>(null); // print original, para reajustar o recorte
   const [reading, setReading] = useState(false);
   const [readInfo, setReadInfo] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
@@ -50,9 +52,11 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
     if (!f) return;
     if (!ALLOWED_IMAGE_TYPES.includes(f.type)) return setErrors({ image: "Formato não suportado. Use JPG, PNG, WEBP ou GIF." });
     setErrors({});
-    // Prints de tela inteira passam pelo recorte (o tamanho é conferido depois, já recortado).
-    if (await needsCrop(f)) return setCropping(f);
-    acceptFile(f);
+    // Prints de tela inteira: recorte automático; se não achar o quadro, abre o ajuste manual.
+    const c = await autoCrop(f);
+    setOrig(c.status === "as-is" ? null : f);
+    if (c.status === "manual") return setCropping(f);
+    acceptFile(c.file);
   }
 
   function acceptFile(f: File) {
@@ -185,7 +189,8 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
               <Button type="button" size="sm" disabled={!imageStorage} onClick={() => input.current?.click()}>
                 <ImagePlus className="h-3.5 w-3.5" /> {shown ? "Substituir" : "Enviar imagem"}
               </Button>
-              {file && <Button type="button" size="sm" variant="ghost" onClick={() => { setFile(null); setReadInfo(null); }}><Undo2 className="h-3.5 w-3.5" /> Desfazer</Button>}
+              {file && orig && <Button type="button" size="sm" variant="ghost" onClick={() => setCropping(orig)}><Crop className="h-3.5 w-3.5" /> Ajustar recorte</Button>}
+              {file && <Button type="button" size="sm" variant="ghost" onClick={() => { setFile(null); setOrig(null); setReadInfo(null); }}><Undo2 className="h-3.5 w-3.5" /> Desfazer</Button>}
               {!file && item?.imageUrl && !removeImage && (
                 <Button type="button" size="sm" variant="danger" onClick={() => setRemoveImage(true)}><Trash2 className="h-3.5 w-3.5" /> Remover</Button>
               )}

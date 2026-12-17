@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { HandCoins, ImageOff, LayoutGrid, Package, Pencil, Plus, Rows3, Search, Share2, Trash2, Undo2 } from "lucide-react";
+import { HandCoins, ImageOff, Images, LayoutGrid, Package, Pencil, Plus, Rows3, Search, Share2, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
 import { ItemClassBadge, StatusBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
+import { BulkImportModal } from "@/components/vault/bulk-import-modal";
 import { ItemFormModal, LoanModal, ReturnModal, ShareModal } from "@/components/vault/item-modals";
 import { request, useApi, useDebounced, type ItemDTO } from "@/lib/client";
 import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
@@ -65,6 +66,7 @@ export default function VaultPage() {
   const [loan, setLoan] = useState<ItemDTO | null>(null);
   const [ret, setRet] = useState<ItemDTO | null>(null);
   const [share, setShare] = useState<ItemDTO | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [del, setDel] = useState<ItemDTO | null>(null);
   const [delError, setDelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -107,7 +109,7 @@ export default function VaultPage() {
       <PageHeader
         title="Baú do Clã"
         subtitle="Equipamentos, armas e recursos do clã"
-        actions={<Button variant="primary" onClick={() => setForm({ open: true, item: null })}><Plus className="h-4 w-4" /> Novo item</Button>}
+        actions={<div className="flex gap-2"><Button onClick={() => setBulk(true)} disabled={!settings.data?.imageStorage}><Images className="h-4 w-4" /> Importar vários</Button><Button variant="primary" onClick={() => setForm({ open: true, item: null })}><Plus className="h-4 w-4" /> Novo item</Button></div>}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -222,6 +224,7 @@ export default function VaultPage() {
 
       <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} imageStorage={settings.data?.imageStorage ?? false} />
       <LoanModal item={loan} onClose={() => setLoan(null)} onDone={refresh} />
+      <BulkImportModal open={bulk} onClose={() => setBulk(false)} onSaved={refresh} />
       <ShareModal item={share} onClose={() => setShare(null)} onDone={refresh} />
       <ReturnModal item={ret} onClose={() => setRet(null)} onDone={refresh} />
       <ConfirmModal

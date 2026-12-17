@@ -27,6 +27,7 @@ describe("leitura do texto do item", () => {
   it("nome do item: remove o lixo do ícone e junta as duas linhas do título", () => {
     assert.equal(parseItemText("Tr Golem claw long bow\ne de Fine hardened wood (Master)\nDano (+30):").name, "Golem claw long bow de Fine hardened wood (Master)");
     assert.equal(parseItemText("BT\nCajado de fogo Darlud |\nKR de Madeira Endurecida (Alta)\nDano (+15): |").name, "Cajado de fogo Darlud de Madeira Endurecida (Alta)");
+    assert.equal(parseItemText("Cajado de fogo Darlud ]\n/ de Madeira Endurecida (Alta)\nDano (+15):").name, "Cajado de fogo Darlud de Madeira Endurecida (Alta)");
     assert.equal(parseItemText("Manopla caçador de elite\nDano (+1):").name, "Manopla caçador de elite");
   });
   it("não inventa nada quando o texto não é de um item", () => {

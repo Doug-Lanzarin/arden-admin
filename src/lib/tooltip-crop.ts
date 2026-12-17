@@ -8,13 +8,22 @@ type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; height: num
 const CELL = 6;
 
 /** Fundo do quadro: escuro e azulado (ex.: (32,40,56) no baú, (10,16,24) no tooltip translúcido). */
-function isPanel(r: number, g: number, b: number): boolean {
-  const luma = (r * 299 + g * 587 + b * 114) / 1000;
-  return luma < 80 && b >= r + 6 && b >= g + 2;
-}
+type Profile = (r: number, g: number, b: number) => boolean;
+const luma = (r: number, g: number, b: number) => (r * 299 + g * 587 + b * 114) / 1000;
+/** Quadro opaco azul-marinho (janela de doação do baú). */
+const NAVY: Profile = (r, g, b) => luma(r, g, b) < 80 && b >= r + 6 && b >= g + 2;
+/** Quadro translúcido quase preto (tooltip ao passar o mouse). */
+const DARK: Profile = (r, g, b) => luma(r, g, b) < 34 && b >= r + 4 && b >= g;
 
 /** Candidatos ordenados do melhor para o pior (o primeiro é o usado no recorte automático). */
 export function detectPanels(img: Pixels, max = 4): Rect[] {
+  const all = [...detectWith(img, NAVY), ...detectWith(img, DARK)].sort((a, b) => b.score - a.score);
+  const uniq: Rect[] = [];
+  for (const o of all) if (!uniq.some((u) => iou(u, o.rect) > 0.6)) uniq.push(o.rect);
+  return uniq.slice(0, max);
+}
+
+function detectWith(img: Pixels, isPanel: Profile): { rect: Rect; score: number }[] {
   const { data, width, height } = img;
   const cw = Math.floor(width / CELL);
   const ch = Math.floor(height / CELL);
@@ -48,7 +57,7 @@ export function detectPanels(img: Pixels, max = 4): Rect[] {
     // Tamanho plausível, bem preenchido e com texto dentro (quadro de item sempre tem texto).
     if (wPx < 90 || hPx < 80 || fill < 0.6 || txt / area < 0.04) return;
     if (wPx > width * 0.9 && hPx > height * 0.9) return; // cena inteira escura, não um quadro
-    out.push({ rect: refine(img, { x: cx0 * CELL, y: cy0 * CELL, w: wPx, h: hPx }), score: area * fill });
+    out.push({ rect: refine(img, isPanel, { x: cx0 * CELL, y: cy0 * CELL, w: wPx, h: hPx }), score: area * fill });
   };
 
   // 1) Componentes conexos (4 vizinhos) das células de quadro.
@@ -86,15 +95,11 @@ export function detectPanels(img: Pixels, max = 4): Rect[] {
     accept(best.x, best.y, best.w, best.h, area, txt);
   }
 
-  // Remove duplicatas (mesmo quadro achado pelos dois métodos).
-  const sorted = out.sort((a, b) => b.score - a.score);
-  const uniq: Rect[] = [];
-  for (const o of sorted) if (!uniq.some((u) => iou(u, o.rect) > 0.6)) uniq.push(o.rect);
-  return uniq.slice(0, max);
+  return out;
 }
 
 /** Ajusta as bordas ao pixel e inclui a moldura (alguns pixels além do fundo). */
-function refine(img: Pixels, r: Rect): Rect {
+function refine(img: Pixels, isPanel: Profile, r: Rect): Rect {
   const { data, width, height } = img;
   const ratioRow = (y: number, x0: number, x1: number) => {
     let n = 0;
@@ -116,10 +121,13 @@ function refine(img: Pixels, r: Rect): Rect {
   while (x0 < x1 - 1 && ratioCol(x0, y0, y1) < T) x0++;
   while (x1 < width && ratioCol(x1, y0, y1) >= T) x1++;
   while (x1 > x0 + 1 && ratioCol(x1 - 1, y0, y1) < T) x1--;
-  const pad = 3; // moldura
-  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
-  x1 = Math.min(width, x1 + pad); y1 = Math.min(height, y1 + pad);
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  // Cada lado usa a moldura quando ela é achada (limite exato); senão, a borda por cor + uma folga de 3 px.
+  const f = snapFrame(img, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  const pad = 3;
+  const nx0 = f.left ?? Math.max(0, x0 - pad), ny0 = f.top ?? Math.max(0, y0 - pad);
+  const nx1 = f.right !== undefined ? f.right + 1 : Math.min(width, x1 + pad);
+  const ny1 = f.bottom !== undefined ? f.bottom + 1 : Math.min(height, y1 + pad);
+  return { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
 }
 
 function iou(a: Rect, b: Rect): number {
@@ -149,4 +157,34 @@ function largestRect(grid: Uint8Array, w: number, h: number): Rect | null {
     }
   }
   return best;
+}
+
+/**
+ * O quadro do jogo tem uma moldura fina (1 px) mais clara que o fundo. Quando o quadro está colado em outra janela
+ * escura (e a detecção por cor junta as duas), a moldura marca o limite real. Cada lado é independente.
+ */
+function snapFrame(img: Pixels, r: Rect): { top?: number; bottom?: number; left?: number; right?: number } {
+  const { data, width, height } = img;
+  const L = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+    const i = (y * width + x) * 4;
+    return luma(data[i], data[i + 1], data[i + 2]);
+  };
+  const bright = (v: number, a: number, b: number) => v >= 40 && v <= 180 && v - a > 20 && v - b > 20;
+  const hLine = (y: number) => { // linha horizontal clara em quase toda a largura
+    let n = 0, t = 0;
+    for (let x = r.x + 4; x < r.x + r.w - 4; x += 2) { t++; if (bright(L(x, y), L(x, y - 2), L(x, y + 2))) n++; }
+    return t > 0 && n / t >= 0.7;
+  };
+  const vLine = (x: number) => {
+    let n = 0, t = 0;
+    for (let y = r.y + 4; y < r.y + r.h - 4; y += 2) { t++; if (bright(L(x, y), L(x - 2, y), L(x + 2, y))) n++; }
+    return t > 0 && n / t >= 0.7;
+  };
+  const out: { top?: number; bottom?: number; left?: number; right?: number } = {};
+  for (let y = r.y; y < r.y + r.h * 0.5; y++) if (hLine(y)) { out.top = y; break; }
+  for (let y = r.y + r.h - 1; y > r.y + r.h * 0.5; y--) if (hLine(y)) { out.bottom = y; break; }
+  for (let x = r.x; x < r.x + r.w * 0.5; x++) if (vLine(x)) { out.left = x; break; }
+  for (let x = r.x + r.w - 1; x > r.x + r.w * 0.5; x--) if (vLine(x)) { out.right = x; break; }
+  return out;
 }

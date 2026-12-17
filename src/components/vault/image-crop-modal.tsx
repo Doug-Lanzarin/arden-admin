@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { detectPanels, type Rect } from "@/lib/tooltip-crop";
 
-/** Prints menores que isso já são considerados recortados (não abre o ajuste). */
-export const CROP_MIN_SIDE = 700;
+import { CROP_MIN_SIDE } from "@/lib/auto-crop";
 
 const MIN = 24;
 
