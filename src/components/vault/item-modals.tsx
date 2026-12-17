@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { ImageCropModal, needsCrop } from "@/components/vault/image-crop-modal";
+import { readItemFromImage } from "@/lib/item-ocr";
+import { describeGuess } from "@/lib/item-text";
 import { ApiError, request, useApi, type ItemDTO, type MemberDTO } from "@/lib/client";
 import { ALLOWED_IMAGE_TYPES, CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, ITEM_CATEGORIES, LEVELS, MAX_IMAGE_BYTES, SUBCLASS_LABEL, type ClassGroupValue } from "@/lib/constants";
 
@@ -21,6 +23,8 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropping, setCropping] = useState<File | null>(null);
+  const [reading, setReading] = useState(false);
+  const [readInfo, setReadInfo] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -32,6 +36,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
     setFile(null);
     setRemoveImage(false);
     setErrors({});
+    setReadInfo(null);
   }, [open, item]);
 
   useEffect(() => {
@@ -55,6 +60,31 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
     setErrors({});
     setFile(f);
     setRemoveImage(false);
+    void autofill(f);
+  }
+
+  /** Lê nível, classe/subclasse e tipo do quadro do item e preenche só os campos que ainda estão vazios. */
+  async function autofill(f: File) {
+    setReading(true);
+    setReadInfo(null);
+    try {
+      const g = await readItemFromImage(f);
+      if (!g.level && !g.classGroup && !g.category) return setReadInfo("Não consegui ler os dados nesta imagem. Preencha os campos manualmente.");
+      setForm((cur) => ({
+        ...cur,
+        category: cur.category || g.category || "",
+        level: cur.level || (g.level ? String(g.level) : ""),
+        // classe e subclasse andam juntas: só preenche se a classe ainda estiver vazia ou for a mesma
+        ...(!cur.classGroup || cur.classGroup === g.classGroup
+          ? { classGroup: (g.classGroup ?? cur.classGroup) as ClassGroupValue | "", subclass: cur.subclass || g.subclass || "" }
+          : {}),
+      }));
+      setReadInfo(`Li na imagem: ${describeGuess(g, { class: (c) => CLASS_LABEL[c], sub: (x) => SUBCLASS_LABEL[x] })}. Confira os campos.`);
+    } catch {
+      setReadInfo("Não consegui ler a imagem. Preencha os campos manualmente.");
+    } finally {
+      setReading(false);
+    }
   }
 
   async function submit(e: React.FormEvent) {
@@ -154,7 +184,7 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
               <Button type="button" size="sm" disabled={!imageStorage} onClick={() => input.current?.click()}>
                 <ImagePlus className="h-3.5 w-3.5" /> {shown ? "Substituir" : "Enviar imagem"}
               </Button>
-              {file && <Button type="button" size="sm" variant="ghost" onClick={() => setFile(null)}><Undo2 className="h-3.5 w-3.5" /> Desfazer</Button>}
+              {file && <Button type="button" size="sm" variant="ghost" onClick={() => { setFile(null); setReadInfo(null); }}><Undo2 className="h-3.5 w-3.5" /> Desfazer</Button>}
               {!file && item?.imageUrl && !removeImage && (
                 <Button type="button" size="sm" variant="danger" onClick={() => setRemoveImage(true)}><Trash2 className="h-3.5 w-3.5" /> Remover</Button>
               )}
@@ -164,6 +194,8 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
           <p className="text-xs text-muted">JPG, PNG, WEBP ou GIF, até 5 MB.</p>
           {!imageStorage && <p className="text-xs text-accent">Upload indisponível: configure as variáveis CLOUDINARY_* no servidor.</p>}
           {errors.image && <p className="text-xs text-danger" role="alert">{errors.image}</p>}
+          {reading && <p className="text-xs text-muted" role="status">Lendo a imagem (nível, classe e tipo)…</p>}
+          {!reading && readInfo && <p className="text-xs text-accent-strong" role="status">{readInfo}</p>}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
