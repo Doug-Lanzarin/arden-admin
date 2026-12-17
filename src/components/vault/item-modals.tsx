@@ -69,17 +69,18 @@ export function ItemFormModal({ item, open, onClose, onSaved, imageStorage }: {
     setReadInfo(null);
     try {
       const g = await readItemFromImage(f);
-      if (!g.level && !g.classGroup && !g.category) return setReadInfo("Não consegui ler os dados nesta imagem. Preencha os campos manualmente.");
+      if (!g.level && !g.classGroup && !g.category && !g.name) return setReadInfo("Não consegui ler os dados nesta imagem. Preencha os campos manualmente.");
       setForm((cur) => ({
         ...cur,
         category: cur.category || g.category || "",
         level: cur.level || (g.level ? String(g.level) : ""),
+        description: cur.description || g.name || "",
         // classe e subclasse andam juntas: só preenche se a classe ainda estiver vazia ou for a mesma
         ...(!cur.classGroup || cur.classGroup === g.classGroup
           ? { classGroup: (g.classGroup ?? cur.classGroup) as ClassGroupValue | "", subclass: cur.subclass || g.subclass || "" }
           : {}),
       }));
-      setReadInfo(`Li na imagem: ${describeGuess(g, { class: (c) => CLASS_LABEL[c], sub: (x) => SUBCLASS_LABEL[x] })}. Confira os campos.`);
+      setReadInfo(`Li na imagem: ${describeGuess(g, { class: (c) => CLASS_LABEL[c], sub: (x) => SUBCLASS_LABEL[x] })}${g.name ? ` — “${g.name}” na descrição` : ""}. Confira os campos.`);
     } catch {
       setReadInfo("Não consegui ler a imagem. Preencha os campos manualmente.");
     } finally {

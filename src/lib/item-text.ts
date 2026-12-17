@@ -6,6 +6,8 @@ export type ItemGuess = {
   classGroup?: ClassGroupValue;
   subclass?: SubclassValue;
   category?: "Arma" | "Armadura";
+  /** Nome do item como aparece no quadro (ex.: "Arco de projeção de Madeira Endurecida (Master)"). */
+  name?: string;
 };
 
 const WORDS: { word: string; classGroup?: ClassGroupValue; subclass?: SubclassValue }[] = [
@@ -43,6 +45,25 @@ function matchWord(raw: string) {
 
 const validLevel = (n: number) => Number.isInteger(n) && n >= MIN_LEVEL && n <= MAX_LEVEL;
 
+/** Título do quadro: linha 1 (nome) + linha 2 ("de <material> (<qualidade>)"), sem o lixo que o ícone gera no OCR. */
+export function parseItemName(text: string): string | undefined {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const stop = lines.findIndex((l) => /^\W*(dano|armadura)\b/i.test(plain(l)));
+  if (stop < 1) return undefined; // sem a linha de "Dano"/"Armadura" não é um quadro de item
+  const head = lines.slice(0, stop).slice(-4);
+  const cleanFirst = (l: string) => {
+    const tokens = l.replace(/[|\\_]+/g, " ").split(/\s+/).filter(Boolean);
+    while (tokens.length > 1 && (tokens[0].length <= 2 || !/[\p{L}\d]/u.test(tokens[0]))) tokens.shift();
+    return tokens.join(" ").replace(/[\s:;,.]+$/, "");
+  };
+  // O ícone gera linhas-lixo ("BT", "RR"): a primeira linha útil é a que tem uma palavra de verdade.
+  const at = head.findIndex((l) => /\p{L}{3}/u.test(cleanFirst(l)));
+  if (at < 0) return undefined;
+  const first = cleanFirst(head[at]);
+  const second = head.slice(at + 1).map((l) => /\bde\s+\p{L}.*\([^)]+\)\s*\|?\s*$/u.exec(l)?.[0]?.replace(/[\s|]+$/, "")).find(Boolean);
+  return second ? `${first} ${second}` : first;
+}
+
 export function parseItemText(text: string): ItemGuess {
   const t = plain(text);
   const guess: ItemGuess = {};
@@ -67,6 +88,9 @@ export function parseItemText(text: string): ItemGuess {
   // Tipo: arma tem "Dano (+N):" e "Velocidade de Ataque:" (com dois-pontos); armadura tem "Armadura: N".
   if (/^\s*dano\s*\(/m.test(t) || /velocidade\s+de\s+ataque\s*[:;]/.test(t)) guess.category = "Arma";
   else if (/armadura\s*[:;]\s*\d/.test(t)) guess.category = "Armadura";
+
+  const name = parseItemName(text);
+  if (name) guess.name = name;
 
   return guess;
 }
