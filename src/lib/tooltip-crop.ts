@@ -27,7 +27,9 @@ const DARK_SOFT: Profile = (r, g, b) => luma(r, g, b) < 33;
 /** Candidatos ordenados do melhor para o pior (o primeiro é o usado no recorte automático). */
 export function detectPanels(img: Pixels, max = 4): Rect[] {
   if (img.width <= 700 && img.height <= 700) return []; // print pequeno: já é só o quadro
-  const all = [...detectWith(img, NAVY, NAVY_SOFT), ...detectWith(img, DARK, DARK_SOFT)].sort((a, b) => b.score - a.score);
+  // Os quadros achados pela moldura clara de 1 px (tooltip de passar o mouse, cabeçalho + corpo) são os mais confiáveis.
+  const framed = detectFramed(img).map((rect) => ({ rect, score: 1e9 }));
+  const all = [...framed, ...detectWith(img, NAVY, NAVY_SOFT), ...detectWith(img, DARK, DARK_SOFT)].sort((a, b) => b.score - a.score);
   const out: Rect[] = [];
   for (const o of all) if (!out.some((u) => overlap(u, o.rect) > 0.5)) out.push(o.rect);
   return out.slice(0, max);
@@ -250,4 +252,59 @@ function markWalls(img: Pixels, wallH: Uint8Array, wallV: Uint8Array) {
       else { if (run >= MIN_RUN) for (let k = y - run; k < y; k++) wallV[k * width + x] = 1; run = 0; }
     }
   }
+}
+
+
+/**
+ * Tooltip escuro do jogo: cada caixa (cabeçalho com ícone/nome e corpo com atributos) tem moldura de 1 px clara
+ * (brilho ~65–95) e interior escuro. Procura as linhas horizontais dessa moldura, agrupa as que têm o mesmo
+ * x-início/x-fim em sequência (caixas coladas, vão ≤ 8 px) e devolve o retângulo que cobre todas.
+ */
+function detectFramed(img: Pixels): Rect[] {
+  const { data, width, height } = img;
+  const L = (x: number, y: number) => { const i = (y * width + x) * 4; return luma(data[i], data[i + 1], data[i + 2]); };
+  type Edge = { y: number; x0: number; x1: number; kind: "top" | "bottom" };
+  const edges: Edge[] = [];
+  const isLine = (v: number) => v >= 62 && v <= 110; // moldura clara, sem confundir com texto branco
+  for (let y = 4; y < height - 4; y++) {
+    for (const kind of ["top", "bottom"] as const) {
+      const dy = kind === "top" ? 2 : -2; // top: interior (escuro) fica abaixo; bottom: acima
+      let start = -1, gap = 0, last = -1;
+      for (let x = 0; x <= width; x++) {
+        const ok = x < width && isLine(L(x, y)) && L(x, y + dy) < 45 && L(x, y + 3 * dy) < 45;
+        if (ok) { if (start < 0) start = x; last = x; gap = 0; }
+        else if (start >= 0 && ++gap > 3) {
+          const len = last - start + 1;
+          if (len >= 150 && len <= 340) edges.push({ y, x0: start, x1: last, kind });
+          start = -1; gap = 0;
+        }
+      }
+    }
+  }
+  const same = (a: Edge, b: Edge) => Math.abs(a.x1 - b.x1) <= 10 && Math.abs(a.x0 - b.x0) <= 60; // o ícone do cabeçalho interrompe a linha à esquerda
+  const out: Rect[] = [];
+  const used = new Set<Edge>();
+  const tops = edges.filter((e) => e.kind === "top").sort((a, b) => a.y - b.y);
+  for (const t of tops) {
+    if (used.has(t)) continue;
+    // Percorre a cadeia: topo → base da mesma caixa → (vão pequeno) → topo da próxima caixa → ...
+    let cur = t, bottomY = -1, boxes = 0, minX0 = t.x0, maxX1 = t.x1;
+    for (;;) {
+      const b = edges.filter((e) => e.kind === "bottom" && e.y > cur.y + 20 && e.y - cur.y <= 760 && same(t, e)).sort((a, c) => a.y - c.y)[0];
+      if (!b) break;
+      bottomY = b.y; boxes++; minX0 = Math.min(minX0, b.x0, cur.x0); maxX1 = Math.max(maxX1, b.x1, cur.x1);
+      used.add(cur);
+      const next = tops.find((e) => e.y > b.y && e.y - b.y <= 8 && same(t, e));
+      if (!next) break;
+      cur = next;
+    }
+    if (bottomY < 0 || boxes < 2) continue; // tooltip = caixa do nome + caixa dos atributos
+    const h = bottomY - t.y + 1;
+    if (h < MIN_H || h < (maxX1 - minX0 + 1) * 0.9) continue;
+    out.push({ x: minX0, y: t.y, w: maxX1 - minX0 + 1, h });
+  }
+  // Nenhum candidato se sobrepõe a outro: mantém o maior.
+  const keep: Rect[] = [];
+  for (const r of out.sort((a, b) => b.w * b.h - a.w * a.h)) if (!keep.some((k) => overlap(k, r) > 0.3)) keep.push(r);
+  return keep.slice(0, 4);
 }
