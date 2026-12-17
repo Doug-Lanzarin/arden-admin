@@ -139,7 +139,9 @@ function detectWith(img: Pixels, isPanel: Profile, isSoft: Profile): Cand[] {
         if (cut) continue;
         // Um quadro de item sempre tem texto dentro.
         const txt = box(sumT, xa, y0, xb, y1) / area;
-        if (txt < 0.03) continue;
+        if (txt < 0.06) continue;
+        // Tooltips de item são mais altos que largos; faixas largas são cenário/barras da interface.
+        if (h < w * 0.9 || w * CELL > 520) continue;
         const wPx = w * CELL, hPx = h * CELL;
         if (wPx > width * 0.85 && hPx > height * 0.85) continue; // a imagem inteira já é o quadro (ou cena toda escura)
         cands.push({ rect: { x: xa * CELL, y: y0 * CELL, w: wPx, h: hPx }, score: area * dens });
