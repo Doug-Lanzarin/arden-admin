@@ -46,3 +46,6 @@ select {
   background-size: 1rem;
 }
 select option { background: #12211a; color: #e4ede7; }
+
+/* PWA: evita o "puxar para atualizar" arrastando a página e o realce azul de toque no celular */
+body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }

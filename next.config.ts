@@ -5,6 +5,8 @@ const config: NextConfig = {
   images: { remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }] },
   async headers() {
     return [
+      // O service worker precisa ser sempre revalidado para as atualizações chegarem.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
       {
         source: "/(.*)",
         headers: [

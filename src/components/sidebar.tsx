@@ -81,7 +81,7 @@ export function Sidebar() {
       </aside>
 
       {/* Mobile / tablet */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/95 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/arden-crest.jpg" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-cover ring-1 ring-line-strong" />
