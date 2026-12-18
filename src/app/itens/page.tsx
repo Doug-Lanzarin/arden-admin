@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, HandCoins, ImageOff } from "lucide-react";
+import { CheckCircle2, HandCoins, ImageOff, X } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
@@ -110,6 +111,7 @@ export default function PublicItemsPage() {
   const [levelMin, setLevelMin] = useState("");
   const [levelMax, setLevelMax] = useState("");
   const [req, setReq] = useState<PublicItem | null>(null);
+  const [zoom, setZoom] = useState<PublicItem | null>(null);
 
   useEffect(() => {
     request<{ codeRequired: boolean }>("/api/public/form-config").then((c) => setCodeRequired(c.codeRequired)).catch(() => {});
@@ -168,12 +170,15 @@ export default function PublicItemsPage() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((i) => (
             <li key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
-              <div className="flex h-44 items-center justify-center bg-black/40">
-                {i.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.imageUrl} alt={i.name} loading="lazy" className="h-full w-full object-contain" />
-                ) : <ImageOff className="h-8 w-8 text-line-strong" />}
-              </div>
+              {i.imageUrl ? (
+                <button type="button" onClick={() => setZoom(i)} aria-label={`Ampliar ${itemTitle(i)}`} className="group relative flex h-44 cursor-zoom-in items-center justify-center overflow-hidden bg-black/40">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={i.imageUrl} alt={i.name} loading="lazy" className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105" />
+                  <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/70 px-2 py-0.5 text-[11px] text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Toque para ampliar</span>
+                </button>
+              ) : (
+                <div className="flex h-44 items-center justify-center bg-black/40"><ImageOff className="h-8 w-8 text-line-strong" /></div>
+              )}
               <div className="flex flex-1 flex-col gap-2 p-4">
                 <h2 className="font-medium text-ink">{itemTitle(i)}</h2>
                 <ItemTags item={i} />
@@ -185,6 +190,22 @@ export default function PublicItemsPage() {
           ))}
         </ul>
       )}
+      <Dialog.Root open={!!zoom} onOpenChange={(o) => !o && setZoom(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="animate-fade fixed inset-0 z-40 bg-black/85 backdrop-blur-sm" />
+          <Dialog.Content className="animate-zoom fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 flex max-h-[96dvh] w-[calc(100vw-1rem)] max-w-xl flex-col items-center gap-3 overflow-y-auto rounded-xl border border-line-strong bg-surface p-4 shadow-2xl">
+            <Dialog.Title className="w-full pr-8 font-display text-base text-accent-strong">{zoom ? itemTitle(zoom) : ""}</Dialog.Title>
+            <Dialog.Description className="sr-only">Imagem ampliada do item com os atributos</Dialog.Description>
+            <Dialog.Close className="absolute right-3 top-3 rounded p-1 text-muted hover:text-ink" aria-label="Fechar"><X className="h-5 w-5" /></Dialog.Close>
+            {zoom?.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={zoom.imageUrl} alt={zoom.name} className="animate-zoom-img max-h-[68dvh] w-auto max-w-full rounded-md bg-black/50 object-contain" style={{ minHeight: "min(60dvh, 520px)" }} />
+            )}
+            {zoom && <div className="w-full"><ItemTags item={zoom} /></div>}
+            {zoom && <Button variant="primary" size="sm" className="w-full" onClick={() => { const it = zoom; setZoom(null); setReq(it); }}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <RequestModal item={req} codeRequired={codeRequired} onClose={() => { setReq(null); reload(); }} />
     </main>
   );
