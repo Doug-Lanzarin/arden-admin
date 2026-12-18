@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { ItemClassBadge, ItemTags, StatusBadge, itemTitle } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { BulkImportModal } from "@/components/vault/bulk-import-modal";
@@ -112,11 +113,21 @@ export default function VaultPage() {
         actions={<div className="flex gap-2"><Button onClick={() => setBulk(true)} disabled={!settings.data?.imageStorage}><Images className="h-4 w-4" /> Importar vários</Button><Button variant="primary" onClick={() => setForm({ open: true, item: null })}><Plus className="h-4 w-4" /> Novo item</Button></div>}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1 sm:max-w-xs">
+      <FilterBar
+        active={[status, classGroup, subclass, levelMin, levelMax, category].filter(Boolean).length}
+        search={
+        <div className="relative min-w-0 flex-1 sm:max-w-xs sm:min-w-52">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
           <Input className="pl-9" placeholder="Buscar item…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar item" />
         </div>
+        }
+        extra={
+        <div className="flex ml-auto rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
+          <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-accent/15 text-accent-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
+          <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-accent/15 text-accent-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
+        </div>
+        }
+      >
         <div className="flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Filtrar por status">
           {([["", "Todos"], ["AVAILABLE", "Disponíveis"], ["LOANED", "Emprestados"]] as const).map(([v, l]) => (
             <button key={v} onClick={() => setStatus(v)} aria-pressed={status === v}
@@ -151,11 +162,7 @@ export default function VaultPage() {
           <option value="">Todos os tipos</option>
           {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
-        <div className="ml-auto flex rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
-          <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-accent/15 text-accent-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
-          <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-accent/15 text-accent-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
-        </div>
-      </div>
+      </FilterBar>
 
       {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : items.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
@@ -167,7 +174,7 @@ export default function VaultPage() {
         <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((i) => (
             <article key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
-              <Thumb item={i} className="aspect-[4/3] sm:aspect-square" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
+              <Thumb item={i} className="h-48 sm:h-auto sm:aspect-square" onClick={i.imageUrl ? () => setZoom(i) : undefined} />
               <div className="flex flex-1 flex-col gap-2 p-3">
                 <h3 className="font-medium leading-tight">{itemTitle(i)}</h3>
                 <ItemTags item={i} />

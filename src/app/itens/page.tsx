@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, HandCoins, ImageOff, X } from "lucide-react";
+import { CheckCircle2, HandCoins, ImageOff, SlidersHorizontal, X } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -112,6 +112,7 @@ export default function PublicItemsPage() {
   const [levelMax, setLevelMax] = useState("");
   const [req, setReq] = useState<PublicItem | null>(null);
   const [zoom, setZoom] = useState<PublicItem | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
     request<{ codeRequired: boolean }>("/api/public/form-config").then((c) => setCodeRequired(c.codeRequired)).catch(() => {});
@@ -137,7 +138,10 @@ export default function PublicItemsPage() {
         <p className="mx-auto mt-3 max-w-md text-sm text-muted">Escolha um item e peça emprestado informando o nome exato do seu personagem. A liderança aprova o pedido.</p>
       </div>
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <button type="button" onClick={() => setShowFilters((o) => !o)} aria-expanded={showFilters} className="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-md border border-line-strong text-sm text-ink sm:hidden">
+        <SlidersHorizontal className="h-4 w-4" /> Filtros{[classGroup, subclass, category, levelMin, levelMax].filter(Boolean).length ? ` (${[classGroup, subclass, category, levelMin, levelMax].filter(Boolean).length})` : ""}
+      </button>
+      <div className={`mb-5 gap-2 sm:grid sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 ${showFilters ? "grid grid-cols-2" : "hidden"}`}>
         <Select aria-label="Classe" value={classGroup} onChange={(e) => { setClassGroup(e.target.value as ClassGroupValue | ""); setSubclass(""); }}>
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((g) => <option key={g} value={g}>{CLASS_LABEL[g]}</option>)}

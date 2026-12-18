@@ -240,8 +240,8 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
           <p className="py-8 text-center text-sm text-muted">Carregando…</p>
         ) : (
           <div className="space-y-5">
-            <div className="flex justify-end">
-              <Button size="sm" onClick={() => onEdit(member)}><Pencil className="h-3.5 w-3.5" /> Editar nome, telefone e observações</Button>
+            <div className="flex">
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => onEdit(member)}><Pencil className="h-3.5 w-3.5" /> Editar dados do membro</Button>
             </div>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
@@ -263,9 +263,9 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-sm uppercase tracking-widest text-muted">
-                  Contas ({member.accounts.length}) · Personagens ({member.characters.length})
+                  Contas <span className="normal-case tracking-normal">({member.accounts.length})</span>
                 </h3>
-                <Button size="sm" onClick={addAccount} loading={busy}>
+                <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={addAccount} loading={busy}>
                   <UserPlus className="h-3.5 w-3.5" /> Nova conta
                 </Button>
               </div>
@@ -313,9 +313,6 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
                   </section>
                 );
               })}
-            </div>
-            <div className="flex justify-end">
-              <Button onClick={() => onEdit(member)}><Pencil className="h-4 w-4" /> Editar dados do membro</Button>
             </div>
           </div>
         )}

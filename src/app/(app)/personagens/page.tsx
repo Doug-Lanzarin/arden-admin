@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Pencil, Search, Swords } from "lucide-react";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { Input, Select } from "@/components/ui/field";
 import { SubclassBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
@@ -38,11 +39,15 @@ export default function CharactersPage() {
     <>
       <PageHeader title="Personagens" subtitle="Todos os personagens do clã" />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1 sm:max-w-[16rem]">
+      <FilterBar
+        active={[classGroup, subclass, memberId, holding].filter(Boolean).length}
+        search={
+        <div className="relative min-w-0 flex-1 sm:min-w-56 sm:max-w-[16rem]">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
           <Input className="pl-9" placeholder="Buscar personagem…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar personagem" />
         </div>
+        }
+      >
         <Select className="w-40" value={classGroup} onChange={(e) => { const v = e.target.value as ClassGroupValue | ""; setClassGroup(v); if (subclass && SUBCLASS_PARENT[subclass] !== v) setSubclass(""); }} aria-label="Filtrar por classe">
           <option value="">Todas as classes</option>
           {CLASS_GROUPS.map((c) => <option key={c} value={c}>{CLASS_LABEL[c]}</option>)}
@@ -64,7 +69,7 @@ export default function CharactersPage() {
           <option value="yes">Com item emprestado</option>
           <option value="no">Sem item emprestado</option>
         </Select>
-      </div>
+      </FilterBar>
 
       {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : list.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
@@ -93,7 +98,7 @@ export default function CharactersPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {list.map((c) => (
-                  <tr key={c.id} className="block px-4 py-3 hover:bg-surface-2/50 md:table-row md:px-0 md:py-0">
+                  <tr key={c.id} className="relative block px-4 py-3 hover:bg-surface-2/50 md:table-row md:px-0 md:py-0">
                     <td className="block py-0.5 font-medium md:table-cell md:px-4 md:py-3">{c.name}</td>
                     <td className="hidden px-4 py-3 text-muted md:table-cell">{CLASS_LABEL[SUBCLASS_PARENT[c.subclass]]}</td>
                     <td className="block py-0.5 md:table-cell md:px-4 md:py-3">
@@ -114,7 +119,7 @@ export default function CharactersPage() {
                         </span>
                       )}
                     </td>
-                    <td className="block py-0.5 md:table-cell md:px-4 md:py-3">
+                    <td className="absolute right-2 top-2 md:static md:table-cell md:px-4 md:py-3">
                       <Button size="icon" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditChar({ id: c.id, memberId: c.member.id })}><Pencil className="h-3.5 w-3.5" /></Button>
                     </td>
                   </tr>

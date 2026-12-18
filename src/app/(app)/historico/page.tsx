@@ -35,7 +35,7 @@ export default function HistoryPage() {
     <>
       <PageHeader title="Histórico" subtitle="Registro permanente de empréstimos e devoluções do baú" />
       <div className="mb-4 flex flex-wrap gap-2">
-        <div className="relative min-w-52 flex-1 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 sm:min-w-52 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
           <Input className="pl-9" placeholder="Item, membro ou personagem…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar no histórico" />
         </div>
@@ -54,7 +54,28 @@ export default function HistoryPage() {
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          <ul className="space-y-3 md:hidden">
+            {data.transactions.map((t) => (
+              <li key={t.id} className="rounded-lg border border-line bg-surface p-3 text-sm">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-line bg-bg/70">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {t.item.imageUrl ? <img src={t.item.imageUrl} alt="" className="h-full w-full object-contain" /> : <ImageOff className="h-4 w-4 text-line-strong" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium leading-snug">{t.item.name}</p>
+                    <p className="mt-0.5 text-xs text-muted">{dateTime(t.createdAt)}</p>
+                  </div>
+                  <TypeLabel type={t.type} />
+                </div>
+                <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+                  <span className="text-ink">{t.character.name}</span> <SubclassBadge value={t.character.subclass} /> · {t.member.name}
+                </p>
+                {t.notes && <p className="mt-1 text-xs text-muted">{t.notes}</p>}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border border-line bg-surface md:block">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted">
                 <tr>
