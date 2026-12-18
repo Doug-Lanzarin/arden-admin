@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Search, Swords } from "lucide-react";
+import { Pencil, Search, Swords } from "lucide-react";
 import { Input, Select } from "@/components/ui/field";
 import { SubclassBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
-import { MemberDetailModal, MemberFormModal } from "@/components/members/member-modals";
+import { Button } from "@/components/ui/button";
+import { CharacterEditModal, MemberDetailModal, MemberFormModal } from "@/components/members/member-modals";
 import { useApi, useDebounced, type CharacterListDTO, type MemberDTO } from "@/lib/client";
 import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
 
@@ -27,6 +28,7 @@ export default function CharactersPage() {
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editMember, setEditMember] = useState<MemberDTO | null>(null);
+  const [editChar, setEditChar] = useState<{ id: string; memberId: string } | null>(null);
 
   const list = data?.characters ?? [];
   const filtered = !!(q || classGroup || subclass || memberId || holding);
@@ -86,6 +88,7 @@ export default function CharactersPage() {
                   <th className="px-4 py-3 font-medium">Membro</th>
                   <th className="px-4 py-3 font-medium">Conta</th>
                   <th className="px-4 py-3 font-medium">Item do baú</th>
+                  <th className="px-4 py-3 font-medium"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -111,6 +114,9 @@ export default function CharactersPage() {
                         </span>
                       )}
                     </td>
+                    <td className="block py-0.5 md:table-cell md:px-4 md:py-3">
+                      <Button size="icon" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditChar({ id: c.id, memberId: c.member.id })}><Pencil className="h-3.5 w-3.5" /></Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -126,6 +132,7 @@ export default function CharactersPage() {
         onChanged={reload}
         onEdit={(m) => { setDetailId(null); setEditMember(m); }}
       />
+      <CharacterEditModal character={editChar} onClose={() => setEditChar(null)} onSaved={() => { reload(); members.reload(); }} />
       <MemberFormModal member={editMember} open={!!editMember} onClose={() => setEditMember(null)} onSaved={() => { reload(); members.reload(); }} />
     </>
   );

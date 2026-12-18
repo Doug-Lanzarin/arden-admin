@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { api, conflict, notFound } from "@/lib/errors";
+import { api, conflict, notFound, readJson } from "@/lib/errors";
+import { accountSchema } from "@/lib/validation";
 import { requireAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -14,4 +15,14 @@ export const DELETE = api<{ id: string }>(async (req, ctx) => {
   }
   await db.account.delete({ where: { id } });
   return NextResponse.json({ ok: true });
+});
+
+/** Edita o apelido da conta (vazio remove). */
+export const PATCH = api<{ id: string }>(async (req, ctx) => {
+  await requireAuth(req);
+  const { id } = await ctx.params;
+  const { label } = accountSchema.parse(await readJson(req));
+  if (!(await db.account.findUnique({ where: { id }, select: { id: true } }))) throw notFound("Conta");
+  const account = await db.account.update({ where: { id }, data: { label: label || null } });
+  return NextResponse.json({ account });
 });

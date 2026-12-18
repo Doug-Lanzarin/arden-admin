@@ -10,11 +10,18 @@ type P = { id: string };
 export const PATCH = api<P>(async (req, ctx) => {
   await requireAuth(req);
   const { id } = await ctx.params;
-  const { accountId, ...data } = characterSchema.parse(await readJson(req));
+  const { accountId, memberId, ...data } = characterSchema.parse(await readJson(req));
   const current = await db.character.findUnique({ where: { id }, select: { memberId: true } });
   if (!current) throw notFound("Personagem");
+  const target = memberId ?? current.memberId;
+  const moving = target !== current.memberId;
+  if (moving && !(await db.member.findUnique({ where: { id: target }, select: { id: true } }))) throw notFound("Membro");
   const character = await db.$transaction(async (tx) =>
-    tx.character.update({ where: { id }, data: { ...data, ...(accountId ? { accountId: await resolveAccountId(tx, current.memberId, accountId) } : {}) } }),
+    tx.character.update({
+      where: { id },
+      // Ao mudar de membro a conta precisa ser do novo membro (sem accountId, usa a Conta de menor número).
+      data: { ...data, ...(moving ? { memberId: target } : {}), ...(accountId || moving ? { accountId: await resolveAccountId(tx, target, accountId) } : {}) },
+    }),
   );
   return NextResponse.json({ character });
 });

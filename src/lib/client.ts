@@ -75,7 +75,7 @@ export function useDebounced<T>(value: T, ms = 300): T {
 
 // Tipos compartilhados com a API
 export type Subclass = "ATIRADOR" | "CACADOR" | "WARLOCK" | "CONJURADOR" | "BARBARO" | "CAVALEIRO";
-export type AccountDTO = { id: string; memberId: string; number: number };
+export type AccountDTO = { id: string; memberId: string; number: number; label?: string | null };
 export type CharacterDTO = { id: string; memberId: string; accountId: string; name: string; subclass: Subclass; heldItems?: { id: string; name: string }[] };
 export type MemberDTO = { id: string; name: string; phone: string; notes: string | null; createdAt: string; accounts: AccountDTO[]; characters: CharacterDTO[] };
 export type ItemDTO = {

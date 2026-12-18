@@ -168,6 +168,32 @@ describe("membros e personagens", () => {
     const c = await call("PATCH", `/api/characters/${charId}`, { name: "T-Strider", subclass: "ATIRADOR" });
     assert.equal(c.json.character.subclass, "ATIRADOR");
   });
+  it("renomeia personagem, move para outro membro e edita o apelido da conta", async () => {
+    const other = (await call("POST", "/api/members", { name: "T-Destino", phone: "+5511977776666" })).json.member;
+    const mine = (await call("POST", `/api/members/${other.id}/characters`, { name: "T-Mover", subclass: "CACADOR" })).json.character;
+    // renomear
+    assert.equal((await call("PATCH", `/api/characters/${mine.id}`, { name: "T-Mover2", subclass: "CACADOR" })).json.character.name, "T-Mover2");
+    // mover para outro membro: cai na Conta 1 dele
+    const dest = (await call("POST", "/api/members", { name: "T-Destino2", phone: "+5511966665551" })).json.member;
+    const moved = (await call("PATCH", `/api/characters/${mine.id}`, { name: "T-Mover2", subclass: "CACADOR", memberId: dest.id })).json.character;
+    assert.equal(moved.memberId, dest.id);
+    const d = (await call("GET", `/api/members/${dest.id}`)).json.member;
+    assert.equal(d.characters.length, 1);
+    assert.equal(moved.accountId, d.accounts[0].id);
+    // conta de outro membro é recusada
+    const otherAcc = (await call("GET", `/api/members/${other.id}`)).json.member.accounts[0].id;
+    assert.equal((await call("PATCH", `/api/characters/${mine.id}`, { name: "T-Mover2", subclass: "CACADOR", accountId: otherAcc })).status, 400);
+    // membro inexistente
+    assert.equal((await call("PATCH", `/api/characters/${mine.id}`, { name: "T-Mover2", subclass: "CACADOR", memberId: "nao-existe" })).status, 404);
+    // apelido da conta
+    const acc = d.accounts[0].id;
+    assert.equal((await call("PATCH", `/api/accounts/${acc}`, { label: "T-conta pvp" })).json.account.label, "T-conta pvp");
+    assert.equal((await call("GET", `/api/members/${dest.id}`)).json.member.accounts[0].label, "T-conta pvp");
+    assert.equal((await call("PATCH", `/api/accounts/${acc}`, { label: "" })).json.account.label, null);
+    await call("DELETE", `/api/members/${other.id}`);
+    await call("DELETE", `/api/characters/${mine.id}`);
+    await call("DELETE", `/api/members/${dest.id}`);
+  });
   it("membro sem histórico pode ser excluído (com personagens)", async () => {
     const m = await call("POST", "/api/members", { name: "T-Temp", phone: "+5511988887777" });
     await call("POST", `/api/members/${m.json.member.id}/characters`, { name: "T-TempChar", subclass: "WARLOCK" });

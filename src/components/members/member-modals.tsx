@@ -62,9 +62,12 @@ export function MemberFormModal({ member, open, onClose, onSaved }: { member: Me
 }
 
 /* ---------- Formulário de personagem ---------- */
-function CharacterFormModal({ memberId, accounts, defaultAccountId, character, open, onClose, onSaved }: { memberId: string; accounts: AccountDTO[]; defaultAccountId: string | null; character: CharacterDTO | null; open: boolean; onClose: () => void; onSaved: () => void }) {
+export function CharacterFormModal({ memberId, accounts: initialAccounts, defaultAccountId, character, open, onClose, onSaved }: { memberId: string; accounts: AccountDTO[]; defaultAccountId: string | null; character: CharacterDTO | null; open: boolean; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [owner, setOwner] = useState(memberId);
+  const [accounts, setAccounts] = useState<AccountDTO[]>(initialAccounts);
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [subclass, setSubclass] = useState<Subclass | "">("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -73,11 +76,26 @@ function CharacterFormModal({ memberId, accounts, defaultAccountId, character, o
     if (open) {
       setName(character?.name ?? "");
       setSubclass(character?.subclass ?? "");
-      setAccountId(character?.accountId ?? defaultAccountId ?? accounts[0]?.id ?? "");
+      setAccountId(character?.accountId ?? defaultAccountId ?? initialAccounts[0]?.id ?? "");
+      setOwner(memberId);
+      setAccounts(initialAccounts);
       setErrors({});
+      // editando: carrega a lista de membros para permitir mover o personagem
+      if (character) request<{ members: { id: string; name: string }[] }>("/api/members").then((r) => setMembers(r.members)).catch(() => setMembers([]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, character]);
+
+  async function changeOwner(id: string) {
+    setOwner(id);
+    try {
+      const { member } = await request<{ member: MemberDTO }>(`/api/members/${id}`);
+      setAccounts(member.accounts);
+      setAccountId(member.accounts[0]?.id ?? "");
+    } catch {
+      setErrors({ memberId: "Não consegui carregar as contas desse membro" });
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,7 +104,7 @@ function CharacterFormModal({ memberId, accounts, defaultAccountId, character, o
     try {
       await request(character ? `/api/characters/${character.id}` : `/api/members/${memberId}/characters`, {
         method: character ? "PATCH" : "POST",
-        json: { name, subclass, accountId },
+        json: { name, subclass, accountId, ...(character && owner !== memberId ? { memberId: owner } : {}) },
       });
       toast.success(character ? "Personagem atualizado" : "Personagem adicionado");
       onSaved();
@@ -105,9 +123,16 @@ function CharacterFormModal({ memberId, accounts, defaultAccountId, character, o
         <Field label="Nome no jogo" error={errors.name}>
           <Input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
+        {character && members.length > 0 && (
+          <Field label="Membro (dono do personagem)" error={errors.memberId}>
+            <Select value={owner} onChange={(e) => void changeOwner(e.target.value)}>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Conta" error={errors.accountId}>
           <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {accounts.map((a) => <option key={a.id} value={a.id}>Conta {a.number}</option>)}
+            {accounts.map((a) => <option key={a.id} value={a.id}>Conta {a.number}{a.label ? ` · ${a.label}` : ""}</option>)}
           </Select>
         </Field>
         <Field label="Subclasse" error={errors.subclass}>
@@ -131,6 +156,7 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
   const [loadError, setLoadError] = useState<string | null>(null);
   const [formChar, setFormChar] = useState<{ open: boolean; char: CharacterDTO | null; accountId: string | null }>({ open: false, char: null, accountId: null });
   const [delAccount, setDelAccount] = useState<AccountDTO | null>(null);
+  const [editAccount, setEditAccount] = useState<AccountDTO | null>(null);
   const [accError, setAccError] = useState<string | null>(null);
   const [delChar, setDelChar] = useState<CharacterDTO | null>(null);
   const [delError, setDelError] = useState<string | null>(null);
@@ -214,6 +240,9 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
           <p className="py-8 text-center text-sm text-muted">Carregando…</p>
         ) : (
           <div className="space-y-5">
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => onEdit(member)}><Pencil className="h-3.5 w-3.5" /> Editar nome, telefone e observações</Button>
+            </div>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-xs uppercase tracking-wider text-muted">Telefone</dt>
@@ -245,8 +274,11 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
                 return (
                   <section key={acc.id} className="rounded-md border border-line">
                     <header className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-2">
-                      <h4 className="font-medium text-accent-strong">Conta {acc.number}</h4>
+                      <h4 className="font-medium text-accent-strong">Conta {acc.number}{acc.label ? <span className="font-normal text-muted"> · {acc.label}</span> : null}</h4>
                       <span className="flex gap-1">
+                        <Button size="icon" variant="ghost" aria-label={`Editar Conta ${acc.number}`} onClick={() => setEditAccount(acc)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
                         <Button size="sm" variant="primary" onClick={() => setFormChar({ open: true, char: null, accountId: acc.id })}>
                           <Plus className="h-3.5 w-3.5" /> Personagem
                         </Button>
@@ -289,6 +321,7 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
         )}
       </Modal>
 
+      <AccountLabelModal account={editAccount} onClose={() => setEditAccount(null)} onSaved={refresh} />
       {member && (
         <CharacterFormModal memberId={member.id} accounts={member.accounts} defaultAccountId={formChar.accountId} character={formChar.char} open={formChar.open} onClose={() => setFormChar({ open: false, char: null, accountId: null })} onSaved={refresh} />
       )}
@@ -315,5 +348,53 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
         error={accError}
       />
     </>
+  );
+}
+
+/* ---------- Edição direta de um personagem (carrega o membro dono) ---------- */
+export function CharacterEditModal({ character, onClose, onSaved }: { character: { id: string; memberId: string } | null; onClose: () => void; onSaved: () => void }) {
+  const [member, setMember] = useState<MemberDTO | null>(null);
+  useEffect(() => {
+    setMember(null);
+    if (character) request<{ member: MemberDTO }>(`/api/members/${character.memberId}`).then((r) => setMember(r.member)).catch(() => setMember(null));
+  }, [character]);
+  const char = member?.characters.find((c) => c.id === character?.id) ?? null;
+  if (!character || !member || !char) return null;
+  return <CharacterFormModal memberId={member.id} accounts={member.accounts} defaultAccountId={char.accountId} character={char} open onClose={onClose} onSaved={onSaved} />;
+}
+
+/* ---------- Apelido da conta ---------- */
+function AccountLabelModal({ account, onClose, onSaved }: { account: AccountDTO | null; onClose: () => void; onSaved: () => void }) {
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { setLabel(account?.label ?? ""); setError(null); }, [account]);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!account) return;
+    setBusy(true);
+    try {
+      await request(`/api/accounts/${account.id}`, { method: "PATCH", json: { label } });
+      toast.success("Conta atualizada");
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open={!!account} onClose={onClose} title={account ? `Editar Conta ${account.number}` : "Conta"}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Apelido da conta (opcional)" error={error ?? undefined}>
+          <Input value={label} maxLength={60} placeholder="ex.: login ou conta do PvP" onChange={(e) => setLabel(e.target.value)} autoFocus />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" loading={busy}>Salvar</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

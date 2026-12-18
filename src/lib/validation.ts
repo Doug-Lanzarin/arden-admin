@@ -39,8 +39,12 @@ export const characterSchema = z.object({
   name: requiredText("Nome do personagem", 50),
   // Conta do membro à qual o personagem pertence. Omitida = Conta de menor número.
   accountId: z.string().trim().min(1).max(60).optional(),
+  // Só na edição: move o personagem para outro membro (a conta passa a ser uma conta do novo membro).
+  memberId: z.string().trim().min(1).max(60).optional(),
   subclass: z.enum(SUBCLASSES, { error: "Selecione uma subclasse válida" }),
 });
+
+export const accountSchema = z.object({ label: optionalText(60) });
 
 export const itemSchema = z
   .object({
