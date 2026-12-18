@@ -151,7 +151,7 @@ export function CharacterFormModal({ memberId, accounts: initialAccounts, defaul
 }
 
 /* ---------- Visualização do membro + gestão de personagens ---------- */
-export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }: { memberId: string | null; open: boolean; onClose: () => void; onChanged: () => void; onEdit: (m: MemberDTO) => void }) {
+export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit, onDelete }: { memberId: string | null; open: boolean; onClose: () => void; onChanged: () => void; onEdit: (m: MemberDTO) => void; onDelete?: (m: MemberDTO) => void }) {
   const [member, setMember] = useState<MemberDTO | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [formChar, setFormChar] = useState<{ open: boolean; char: CharacterDTO | null; accountId: string | null }>({ open: false, char: null, accountId: null });
@@ -314,6 +314,11 @@ export function MemberDetailModal({ memberId, open, onClose, onChanged, onEdit }
                 );
               })}
             </div>
+            {onDelete && (
+              <div className="border-t border-line pt-3">
+                <Button variant="ghost" className="text-danger" onClick={() => onDelete(member)}><Trash2 className="h-4 w-4" /> Excluir membro</Button>
+              </div>
+            )}
           </div>
         )}
       </Modal>

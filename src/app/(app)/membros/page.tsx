@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Eye, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { ChevronRight, Eye, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -81,7 +81,22 @@ export default function MembersPage() {
           </Empty>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-line bg-surface">
+        <>
+        {/* Celular: lista simples; tudo (contas, personagens, editar, excluir) abre ao tocar */}
+        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface md:hidden">
+          {members.map((m) => (
+            <li key={m.id}>
+              <button type="button" onClick={() => setDetailId(m.id)} className="flex w-full items-center gap-3 px-3 py-3 text-left active:bg-surface-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{m.name}</span>
+                  <span className="block truncate text-xs text-muted">{m.characters.length} {m.characters.length === 1 ? "personagem" : "personagens"} · {m.accounts.length} {m.accounts.length === 1 ? "conta" : "contas"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-hidden rounded-lg border border-line bg-surface md:block">
           <table className="w-full text-left">
             <thead className="hidden border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted md:table-header-group">
               <tr>
@@ -150,6 +165,7 @@ export default function MembersPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <MemberFormModal member={form.member} open={form.open} onClose={() => setForm({ open: false, member: null })} onSaved={reload} />
@@ -159,6 +175,7 @@ export default function MembersPage() {
         onClose={() => setDetailId(null)}
         onChanged={reload}
         onEdit={(m) => { setDetailId(null); setForm({ open: true, member: m }); }}
+        onDelete={(m) => { setDetailId(null); setDelError(null); setDel(m); }}
       />
       <ConfirmModal
         open={!!del}

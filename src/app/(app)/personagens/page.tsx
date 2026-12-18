@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Pencil, Search, Swords } from "lucide-react";
+import { ChevronRight, Pencil, Search, Swords } from "lucide-react";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { Input, Select } from "@/components/ui/field";
 import { SubclassBadge } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { CharacterEditModal, MemberDetailModal, MemberFormModal } from "@/components/members/member-modals";
 import { useApi, useDebounced, type CharacterListDTO, type MemberDTO } from "@/lib/client";
 import { CLASS_GROUPS, CLASS_LABEL, CLASS_SUBCLASSES, SUBCLASS_LABEL, SUBCLASS_PARENT, type ClassGroupValue, type SubclassValue } from "@/lib/constants";
@@ -29,6 +30,7 @@ export default function CharactersPage() {
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editMember, setEditMember] = useState<MemberDTO | null>(null);
+  const [detailChar, setDetailChar] = useState<CharacterListDTO | null>(null);
   const [editChar, setEditChar] = useState<{ id: string; memberId: string } | null>(null);
 
   const list = data?.characters ?? [];
@@ -83,7 +85,23 @@ export default function CharactersPage() {
             {list.length} {list.length === 1 ? "personagem" : "personagens"}
             {effectiveClass && <> · {CLASS_LABEL[effectiveClass]}</>}
           </p>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+          {/* Celular: lista simples; os detalhes abrem ao tocar */}
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface md:hidden">
+            {list.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => setDetailChar(c)} className="flex w-full items-center gap-3 px-3 py-3 text-left active:bg-surface-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{c.name}</span>
+                    <span className="block truncate text-xs text-muted">{c.member.name}</span>
+                  </span>
+                  {c.heldItems.length > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-loan" aria-label="Com item emprestado" />}
+                  <SubclassBadge value={c.subclass} />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-hidden rounded-lg border border-line bg-surface md:block">
             <table className="w-full text-left text-sm">
               <thead className="hidden border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-muted md:table-header-group">
                 <tr>
@@ -137,6 +155,23 @@ export default function CharactersPage() {
         onChanged={reload}
         onEdit={(m) => { setDetailId(null); setEditMember(m); }}
       />
+      <Modal open={!!detailChar} onClose={() => setDetailChar(null)} title={detailChar?.name ?? ""}>
+        {detailChar && (
+          <div className="space-y-4 text-sm">
+            <dl className="grid grid-cols-2 gap-3">
+              <div><dt className="text-xs uppercase tracking-wider text-muted">Subclasse</dt><dd className="mt-1 flex flex-wrap items-center gap-1.5"><SubclassBadge value={detailChar.subclass} /><span className="text-muted">{CLASS_LABEL[SUBCLASS_PARENT[detailChar.subclass]]}</span></dd></div>
+              <div><dt className="text-xs uppercase tracking-wider text-muted">Conta</dt><dd className="mt-1 text-accent-strong">Conta {detailChar.account.number}</dd></div>
+              <div className="col-span-2"><dt className="text-xs uppercase tracking-wider text-muted">Membro</dt><dd className="mt-1">{detailChar.member.name}</dd></div>
+              <div className="col-span-2"><dt className="text-xs uppercase tracking-wider text-muted">Itens do baú</dt>
+                <dd className="mt-1">{detailChar.heldItems.length === 0 ? <span className="text-muted">Nenhum item emprestado</span> : <ul className="space-y-1">{detailChar.heldItems.map((i) => <li key={i.id} className="text-loan">{i.name}</li>)}</ul>}</dd></div>
+            </dl>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              <Button variant="primary" onClick={() => { const c = detailChar; setDetailChar(null); setEditChar({ id: c.id, memberId: c.member.id }); }}><Pencil className="h-4 w-4" /> Editar personagem</Button>
+              <Button onClick={() => { const c = detailChar; setDetailChar(null); setDetailId(c.member.id); }}>Ver membro</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <CharacterEditModal character={editChar} onClose={() => setEditChar(null)} onSaved={() => { reload(); members.reload(); }} />
       <MemberFormModal member={editMember} open={!!editMember} onClose={() => setEditMember(null)} onSaved={() => { reload(); members.reload(); }} />
     </>

@@ -5,8 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
+import { ChevronRight } from "lucide-react";
 import { FilterBar } from "@/components/ui/filter-bar";
-import { ItemClassBadge, ItemTags, StatusBadge, itemTitle } from "@/components/ui/badges";
+import { ItemClassBadge, ItemTags, StatusBadge, itemExtraDescription, itemTitle } from "@/components/ui/badges";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/states";
 import { BulkImportModal } from "@/components/vault/bulk-import-modal";
 import { ItemFormModal, LoanModal, ReturnModal, ShareModal } from "@/components/vault/item-modals";
@@ -72,6 +73,7 @@ export default function VaultPage() {
   const [delError, setDelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<ItemDTO | null>(null);
+  const [detail, setDetail] = useState<ItemDTO | null>(null);
 
   const refresh = () => { reload(); cats.reload(); };
 
@@ -122,7 +124,7 @@ export default function VaultPage() {
         </div>
         }
         extra={
-        <div className="flex ml-auto rounded-md border border-line-strong p-0.5" role="group" aria-label="Modo de visualização">
+        <div className="ml-auto hidden rounded-md border border-line-strong p-0.5 md:flex" role="group" aria-label="Modo de visualização">
           <button onClick={() => setView("grid")} aria-label="Grade" aria-pressed={view === "grid"} className={cn("rounded p-1.5", view === "grid" ? "bg-accent/15 text-accent-strong" : "text-muted")}><LayoutGrid className="h-4 w-4" /></button>
           <button onClick={() => setView("table")} aria-label="Tabela" aria-pressed={view === "table"} className={cn("rounded p-1.5", view === "table" ? "bg-accent/15 text-accent-strong" : "text-muted")}><Rows3 className="h-4 w-4" /></button>
         </div>
@@ -170,7 +172,28 @@ export default function VaultPage() {
             {q || status || category || classGroup || subclass || levelMin || levelMax ? "Ajuste os filtros para ver outros itens." : "Cadastre o primeiro item do clã."}
           </Empty>
         </div>
-      ) : view === "grid" ? (
+      ) : (
+        <>
+        {/* Celular: lista simples; os detalhes e ações abrem ao tocar no item */}
+        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface md:hidden">
+          {items.map((i) => (
+            <li key={i.id}>
+              <button type="button" onClick={() => setDetail(i)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-2">
+                <Thumb item={i} className="h-12 w-12 shrink-0 rounded border border-line" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm font-medium leading-snug">{itemTitle(i)}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted">
+                    {[i.classGroup ? CLASS_LABEL[i.classGroup] + (i.subclass ? ` · ${SUBCLASS_LABEL[i.subclass]}` : "") : null, i.category, i.level ? `Lv ${i.level}` : null].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", i.status === "AVAILABLE" ? "bg-ok" : "bg-loan")} aria-label={i.status === "AVAILABLE" ? "Disponível" : "Emprestado"} />
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block">
+        {view === "grid" ? (
         <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((i) => (
             <article key={i.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
@@ -221,7 +244,27 @@ export default function VaultPage() {
             </tbody>
           </table>
         </div>
+        )}
+        </div>
+        </>
       )}
+
+      {/* Celular: todos os detalhes e ações do item */}
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail ? itemTitle(detail) : ""}>
+        {detail && (
+          <div className="space-y-3">
+            {detail.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={detail.imageUrl} alt={detail.name} onClick={() => { setZoom(detail); setDetail(null); }} className="mx-auto max-h-[46dvh] w-auto max-w-full cursor-zoom-in rounded-md bg-black/40 object-contain" />
+            )}
+            <ItemTags item={detail} />
+            <StatusBadge status={detail.status} />
+            <Holder item={detail} />
+            {itemExtraDescription(detail) && <p className="whitespace-pre-line text-sm text-muted">{itemExtraDescription(detail)}</p>}
+            <div className="flex flex-wrap items-center gap-1 border-t border-line pt-3" onClick={() => setDetail(null)}>{actions(detail)}</div>
+          </div>
+        )}
+      </Modal>
 
       <ItemFormModal item={form.item} open={form.open} onClose={() => setForm({ open: false, item: null })} onSaved={refresh} imageStorage={settings.data?.imageStorage ?? false} />
       <LoanModal item={loan} onClose={() => setLoan(null)} onDone={refresh} />
