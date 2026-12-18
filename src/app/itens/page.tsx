@@ -192,14 +192,14 @@ export default function PublicItemsPage() {
       )}
       <Dialog.Root open={!!zoom} onOpenChange={(o) => !o && setZoom(null)}>
         <Dialog.Portal>
-          <Dialog.Overlay className="animate-fade fixed inset-0 z-40 bg-black/85 backdrop-blur-sm" />
+          <Dialog.Overlay className="animate-fade fixed inset-0 z-40 bg-black/85" />
           <Dialog.Content className="animate-zoom fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 flex max-h-[96dvh] w-[calc(100vw-1rem)] max-w-xl flex-col items-center gap-3 overflow-y-auto rounded-xl border border-line-strong bg-surface p-4 shadow-2xl">
             <Dialog.Title className="w-full pr-8 font-display text-base text-accent-strong">{zoom ? itemTitle(zoom) : ""}</Dialog.Title>
             <Dialog.Description className="sr-only">Imagem ampliada do item com os atributos</Dialog.Description>
             <Dialog.Close className="absolute right-3 top-3 rounded p-1 text-muted hover:text-ink" aria-label="Fechar"><X className="h-5 w-5" /></Dialog.Close>
             {zoom?.imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={zoom.imageUrl} alt={zoom.name} className="animate-zoom-img max-h-[68dvh] w-auto max-w-full rounded-md bg-black/50 object-contain" style={{ minHeight: "min(60dvh, 520px)" }} />
+              <img src={zoom.imageUrl} alt={zoom.name} className="max-h-[68dvh] w-auto max-w-full rounded-md bg-black/50 object-contain" style={{ minHeight: "min(60dvh, 520px)" }} />
             )}
             {zoom && <div className="w-full"><ItemTags item={zoom} /></div>}
             {zoom && <Button variant="primary" size="sm" className="w-full" onClick={() => { const it = zoom; setZoom(null); setReq(it); }}><HandCoins className="h-3.5 w-3.5" /> Pedir emprestado</Button>}

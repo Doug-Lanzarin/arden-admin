@@ -33,11 +33,10 @@ body {
 @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .animate-pop { animation: pop 0.15s ease-out; }
-@keyframes zoom-in { from { opacity: 0; transform: translate(-50%, -46%) scale(0.82); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-@keyframes zoom-img { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
-.animate-zoom { animation: zoom-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.05); }
-.animate-zoom-img { animation: zoom-img 0.4s 0.08s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-@media (prefers-reduced-motion: reduce) { .animate-zoom, .animate-zoom-img { animation: none; } }
+/* Usa a propriedade `scale` (não `transform`): o Tailwind v4 centraliza com `translate`, e as duas se somam sem conflito. */
+@keyframes zoom-in { from { opacity: 0; scale: 0.9; } to { opacity: 1; scale: 1; } }
+.animate-zoom { animation: zoom-in 0.22s cubic-bezier(0.16, 1, 0.3, 1); will-change: opacity, scale; }
+@media (prefers-reduced-motion: reduce) { .animate-zoom { animation: none; } }
 .animate-fade { animation: fade 0.15s ease-out; }
 
 select {
